@@ -4,6 +4,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory, session
 from werkzeug.exceptions import HTTPException
+from .metrics import register_metrics
 
 from .config import Settings
 from .levels import IMPLEMENTED_LEVELS, NEXT_LEVEL, OPENINGS, catalogue
@@ -132,4 +133,7 @@ def create_app(settings=None):
             return jsonify(error="Frontend is not built. For development, run 'cd frontend' then 'npm install' and 'npm run dev' in a separate terminal, and open http://127.0.0.1:5173. To serve the game on this backend port instead, run 'npm run build' from frontend first."), 503
         raise ClientError("Page not found.", 404)
 
+
+
+    register_metrics(app)
     return app
