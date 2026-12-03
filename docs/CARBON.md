@@ -59,7 +59,7 @@ The tests are in `tests/backend/test_carbon.py`.
 
 ## Dynamic behaviour: switching the model
 
-A small program was added to watch the carbon sigal and swap the AI model depending on if the electricity gets dirty:
+A small program was added to watch the carbon signal and swap the AI model depending on if the electricity gets dirty:
 
 | Carbon intensity | Model | Why |
 | --- | --- | --- |
