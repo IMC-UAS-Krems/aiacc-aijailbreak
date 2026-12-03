@@ -66,14 +66,6 @@ export default function App() {
   const completed = useCallback((levelId: number) => persist(old => {
     const nextCompleted = Array.from(new Set([...old.completedLevels, levelId])).sort((a, b) => a - b);
     const nextCurrent = SUPPORTED_LEVELS.find(id => !nextCompleted.includes(id)) ?? levelId;
-    if (
-      old.started &&
-      old.currentLevel === nextCurrent &&
-      old.completedLevels.length === nextCompleted.length &&
-      old.completedLevels.every((val, idx) => val === nextCompleted[idx])
-    ) {
-      return old;
-    }
     return { ...old, started: true, currentLevel: nextCurrent, completedLevels: nextCompleted };
   }), [persist]);
   const navigate = useCallback((next: string) => {
