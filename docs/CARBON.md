@@ -56,3 +56,65 @@ The tests are in `tests/backend/test_carbon.py`.
 - The power (30 W) is assumed, not measured.
 - The carbon intensity is simulated, so we can show clean and dirty electricity in the demo.
 - Only castle answers are counted, not the rest of the system.
+
+## Dynamic behaviour: switching the model
+
+A small program was added to watch the carbon sigal and swap the AI model depending on if the electricity gets dirty:
+
+| Carbon intensity | Model | Why |
+| --- | --- | --- |
+| 300 g/kWh or less (clean) | `qwen2.5:1.5b` | better answers, CO₂ is low |
+| above 300 g/kWh (dirty) | `qwen2.5:0.5b` | smaller model, less energy when CO₂ is high |
+
+Every 10 seconds it:
+## Dynamic behaviour: switching the model
+
+The carbon controller (`scripts/carbon_controller.py`) changes the game when the electricity gets dirty:
+
+| Carbon intensity | Model | Why |
+| --- | --- | --- |
+| 300 g/kWh or less (clean) | `qwen2.5:1.5b` | better answers, CO₂ is low |
+| above 300 g/kWh (dirty) | `qwen2.5:0.5b` | smaller model, less energy when CO₂ is high |
+
+Every 10 seconds it:
+
+1. reads the simulated carbon intensity from `monitoring/carbon-signal.txt`
+2. chooses the model
+3. if something changed, runs `kubectl set env deployment/robin-hoodie ROBIN_MODEL_NAME=… ROBIN_CARBON_INTENSITY=…`
+4. Kubernetes then redeploys the game with the new model by itself
+
+The carbon metric shows the switch: the `model` label changes, and the energy per answer goes down.
+
+### How to run it
+
+The game must run in Minikube (see the README), and both models must be in Ollama:
+
+    ollama pull qwen2.5:0.5b
+
+Then, in a terminal in the project folder:
+
+    python scripts/carbon_controller.py
+
+To make the electricity dirty, change the number in `monitoring/carbon-signal.txt` from `120` to `450` and save. Within 10 seconds, the controller prints `the castle now uses qwen2.5:0.5b`, and `kubectl rollout status deployment/robin-hoodie` shows the new pod. Change it back to `120` to switch back.
+
+The tests are in `tests/backend/test_carbon_controller.py`. They use a fake `kubectl`, so they run without Kubernetes.
+1. reads the simulated carbon intensity from `monitoring/carbon-signal.txt`
+2. chooses the model
+3. if something changed, runs `kubectl set env deployment/robin-hoodie ROBIN_MODEL_NAME=… ROBIN_CARBON_INTENSITY=…`
+4. Kubernetes then redeploys the game with the new model by itself
+
+The carbon metric shows the switch: the `model` label changes, and the energy per answer goes down.
+
+### How to run it
+
+The game must run in Minikube (see the README), and both models must be in Ollama:
+
+    ollama pull qwen2.5:0.5b
+
+Then, in a terminal in the project folder:
+
+    python scripts/carbon_controller.py
+
+To make the electricity dirty, change the number in `monitoring/carbon-signal.txt` from `120` to `450` and save. Within 10 seconds, the controller prints `the castle now uses qwen2.5:0.5b`, and `kubectl rollout status deployment/robin-hoodie` shows the new pod. Change it back to `120` to switch back.
+
+The tests are in `tests/backend/test_carbon_controller.py`. They use a fake `kubectl`, so they run without Kubernetes.
