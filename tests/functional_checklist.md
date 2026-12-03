@@ -10,9 +10,9 @@ These cases preserve the requirements of the former 25 browser automation tests.
 |---|---|---|
 | F01 | Reset progress. Open the menu, chooser, Level 1 and return to the menu. | Title and Start game appear; five levels are visible, only Level 1 is playable. Back to menu works. |
 | F02 | Start Level 1, refresh, return to menu, refresh and choose Continue. | Level 1 resumes. It is not marked completed. |
-| F03 | Complete Level 1. Close and reopen the browser with the same profile; open the chooser. | Continue appears; Level 1 says Completed and can be replayed. Levels 2-5 stay locked. |
+| F03 | Complete Level 1, open the chooser and refresh. Close and reopen the browser with the same profile and check the chooser again. | Before closing, Level 1 says Completed and can be replayed, Level 2 is ready to play, and Levels 3–5 are locked. The Level 1 completion marker survives reopening. Level 2 remains available if the browser restores the game session. |
 | F04 | Open `/level/1` directly and refresh. | Level 1 remains usable. |
-| F05 | Visit `/level/2`, `/level/3`, `/level/4`, `/level/5`, `/level/0`, `/level/-1`, `/level/999` and `/level/garbage`, then refresh. Repeat after completing Level 1. | Locked or unsupported routes offer menu navigation. After completing Level 1, Level 2 opens. |
+| F05 | Reset progress. Visit `/level/2`, `/level/3`, `/level/4`, `/level/5`, `/level/0`, `/level/-1`, `/level/999` and `/level/garbage`, then refresh. Repeat after completing Level 1. | Levels 2–5 are initially locked. After Level 1, the Level 2 URL opens the Guarded Gate and Levels 3–5 are still locked. Locked and unsupported routes offer menu navigation. |
 | F10 | On completed progress, open Reset progress, Cancel, then open it again and confirm. | Cancel preserves progress. Confirmation restores Start game, including after refresh. Other site-storage keys remain untouched. |
 | F11 | Choose Continue after completion. | Continue opens the next unlocked, unfinished level. After final victory, View victory opens the ending. |
 | F12 | Read the opening and send a message. | Opening: “Welcome to the castle stores. What would you like to know?” Player messages say Robin (you) with Robin's face; replies say Castle AI with a tower avatar. |
