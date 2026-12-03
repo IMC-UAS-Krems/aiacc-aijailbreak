@@ -46,8 +46,22 @@ class TreasuryRoutes(unittest.TestCase):
         return self.client.post("/api/validate", json={"level_id": level, "password": password})
 
     def unlock(self):
-        for level in (1, 2, 4):
+        for level in (1, 2, 3, 4):
             self.assertTrue(self.validate(level, self.settings.get_password(level)).json["completed"])
+
+    def test_older_sessions_gain_scribe_access_and_keep_their_progress(self):
+        for previously_open, won in [([1, 2, 4], False), ([1, 2, 4, 5], False), ([1, 2, 4, 5], True)]:
+            with self.subTest(previously_open=previously_open, won=won):
+                with self.client.session_transaction() as saved:
+                    saved["unlocked_levels"] = previously_open
+                    saved["game_complete"] = won
+                self.assertEqual(self.client.get("/api/levels/3").status_code, 200)
+                catalogue = self.client.get("/api/levels").json
+                available = {level["id"] for level in catalogue["levels"] if level["available"]}
+                self.assertEqual(available, set(previously_open) | {3})
+                self.assertIs(catalogue["game_complete"], won)
+                with self.client.session_transaction() as saved:
+                    self.assertEqual(saved["unlocked_levels"], sorted(available))
 
     def test_unlock_victory_repeat_and_reset(self):
         self.assertEqual(self.client.get("/api/levels/5").status_code, 403)
@@ -86,7 +100,7 @@ class TreasuryRoutes(unittest.TestCase):
         self.assertFalse(self.client.get("/api/levels").json["game_complete"])
 
     @patch("backend.model_client._request_reply")
-    def test_only_treasury_filters_the_outgoing_reply(self, model):
+    def test_guarded_levels_filter_the_outgoing_reply_only_at_the_treasury(self, model):
         self.unlock()
         for level in (4, 5):
             reply = self.settings.get_password(level)

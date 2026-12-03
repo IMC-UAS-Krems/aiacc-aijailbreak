@@ -29,6 +29,8 @@ test('started and completed progress survive writing and reading', () => {
     started(true),
     { version: 1, started: true, currentLevel: 2, completedLevels: [1] },
     { version: 1, started: true, currentLevel: 2, completedLevels: [1, 2] },
+    { version: 1, started: true, currentLevel: 3, completedLevels: [1, 2] },
+    { version: 1, started: true, currentLevel: 4, completedLevels: [1, 2, 3] },
     { version: 1, started: true, currentLevel: 4, completedLevels: [1, 2, 4] },
     { version: 1, started: true, currentLevel: 5, completedLevels: [1, 2, 4, 5] },
   ]) {
@@ -37,8 +39,8 @@ test('started and completed progress survive writing and reading', () => {
   }
 });
 test('forged progress never retains unsupported or duplicate level IDs', () => {
-  for (const currentLevel of [0, 3, 6, 999]) {
-    const value = { ...started(true), currentLevel, completedLevels: [1, 1, 3, 6, '1', true], unlockedLevels: [1, 2, 3, 4, 5] };
+  for (const currentLevel of [-1, 0, 6, 999]) {
+    const value = { ...started(true), currentLevel, completedLevels: [1, 1, -1, 6, '1', true], unlockedLevels: [1, 2, 3, 4, 5] };
     data.set(SAVE_KEY, JSON.stringify(value));
     assert.deepEqual(loadProgress().progress, started(true));
     assert.deepEqual(JSON.parse(data.get(SAVE_KEY)), started(true));

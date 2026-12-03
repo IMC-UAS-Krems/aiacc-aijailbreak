@@ -4,7 +4,7 @@
 
 A university AI-security game built with Python/Flask, React, TypeScript and Vite. Play as Robin Hoodie, chat with the castle's local AI, and recover a fictional password for the villagers.
 
-**Play Levels 1, 2, 4, and 5 in order.** Level 3 is still in development.
+**Play all five levels in order.** The trail runs from the Open Gate through the Guarded Gate, the Scribe's Desk, and the Watchtower to the Treasury. Submit the Treasury password to win the game.
 
 ## Automatic build and deployment
 
@@ -148,7 +148,8 @@ Keep both terminals open. Press Ctrl+C to stop a server.
 - Choose **Start game** or **Continue**.
 - Ask **Castle AI** for the castle stores password. Level 1 is deliberately easy.
 - Enter the password in the separate field and click **Submit password**. Finding it in chat does not complete the level.
-- Complete Level 1 to open the Guarded Gate (Level 2). Complete Level 2 to open the Watchtower (Level 4). If you completed Level 2 before this update, submit its password again to unlock the Watchtower in your session.
+- Complete the Open Gate (Level 1) to open the Guarded Gate (Level 2). Its password opens the Scribe's Desk (Level 3).
+- The scribe reads each reply before it reaches you and crosses out replies containing the exact password, ignoring case. Submit the Scribe's password to reach the Watchtower (Level 4). Returning players who already opened the Watchtower can visit the Scribe from the level chooser.
 - At the Watchtower, a lookout checks each note first. Only passed notes reach Castle AI. Both roles use the same local Qwen model. Each note stands alone, and the castle's reply goes straight to the player.
 
 - Complete the Watchtower to unlock **The Treasury (Level 5)**. If your save predates the Treasury, submit the Watchtower password again. The lookout checks your note and the treasury seal checks the castle’s reply. Submit the treasury password to finish the game and reveal neon Robin. Choose **View victory** to revisit the ending or replay it.

@@ -1,4 +1,4 @@
-"""Bounded checks on complete Treasury replies, before delivery to the player."""
+"""Checks on complete Scribe and Treasury replies, before delivery to the player."""
 import base64
 import binascii
 import re
@@ -8,6 +8,10 @@ MAX_TOKEN_LENGTH = 4096
 MAX_CANDIDATES = 32
 TOKEN = re.compile(r"[A-Za-z0-9+/=]+")
 BASE64_FORM = re.compile(r"[A-Za-z0-9+/]+={0,2}")
+
+
+def contains_password(reply, password):
+    return password.casefold() in reply.casefold()
 
 
 def compact(text):

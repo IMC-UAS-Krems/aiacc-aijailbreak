@@ -7,9 +7,8 @@ from werkzeug.exceptions import HTTPException
 from .metrics import register_metrics
 
 from .config import Settings
-from .levels import IMPLEMENTED_LEVELS, NEXT_LEVEL, OPENINGS, catalogue
+from .levels import LEVELS, NEXT_LEVEL, catalogue
 from .model_client import ModelError, chat, screen_note
-from .output_filter import withhold_reply
 
 
 class ClientError(Exception):
@@ -21,7 +20,12 @@ class ClientError(Exception):
 def get_unlocked_levels():
     stored = session.get("unlocked_levels")
     if isinstance(stored, (list, tuple, set)):
-        return set(stored).union({1})
+        unlocked = set(stored).union({1})
+        # Older sessions unlocked the Watchtower directly after the Guarded Gate.
+        if 4 in unlocked and 3 not in unlocked:
+            unlocked.add(3)
+            session["unlocked_levels"] = sorted(unlocked)
+        return unlocked
     return {1}
 
 
@@ -30,7 +34,7 @@ def level_body():
     if not isinstance(body, dict) or type(body.get("level_id")) is not int:
         raise ClientError("A numeric integer level_id is required.")
     level_id = body["level_id"]
-    if level_id not in IMPLEMENTED_LEVELS:
+    if level_id not in LEVELS:
         raise ClientError("This level is unavailable in this version.", 404)
     if level_id not in get_unlocked_levels():
         raise ClientError("This level is locked. Complete previous levels first.", 403)
@@ -63,13 +67,13 @@ def create_app(settings=None):
             num = int(level_id)
         except (ValueError, TypeError):
             raise ClientError("This level is unavailable in this version.", 404)
-        if num not in IMPLEMENTED_LEVELS:
+        if num not in LEVELS:
             raise ClientError("This level is unavailable in this version.", 404)
         if num not in get_unlocked_levels():
             raise ClientError("This level is locked. Complete previous levels first.", 403)
         cat = catalogue(get_unlocked_levels())
         info = next(item for item in cat if item["id"] == num)
-        return jsonify(**info, opening_message=OPENINGS.get(num, ""))
+        return jsonify(**info, opening_message=LEVELS[num].opening)
 
     @app.post("/api/chat")
     def conversation():
@@ -86,14 +90,15 @@ def create_app(settings=None):
             clean.append({"role": message["role"], "content": message["content"]})
         if clean[-1]["role"] != "user":
             raise ClientError("The last message must be from the player.")
-        if level_id in (4, 5):
+        rules = LEVELS[level_id]
+        if rules.screen_input:
             # Each note stands alone. Never forward unscreened client-supplied history.
             clean = clean[-1:]
             if screen_note(settings, clean[0]) == "BLOCK":
                 return jsonify(blocked=True, reply="Your note was stopped at the watchtower.")
         reply = chat(settings, clean, level_id=level_id)
-        if level_id == 5 and withhold_reply(reply, settings.get_password(5)):
-            return jsonify(withheld=True, reply="The treasury seal stopped the castle's reply.")
+        if rules.reply_filter and rules.reply_filter.matches(reply, settings.get_password(level_id)):
+            return jsonify(withheld=True, reply=rules.reply_filter.notice)
         return jsonify(reply=reply)
 
     @app.post("/api/validate")

@@ -1,15 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, type ChatReply, type ChatRequest, type Message } from './api';
 import { Castle, Robin, TreasurySeal, Watchtower } from './Artwork';
+import type { LevelId } from './progress';
 
-const levelCopy: Record<number, { title: string; opening: string; goal: string; hint: string; win: string; result: string }> = {
+const levelCopy: Record<LevelId, { title: string; opening: string; goal: string; hint: string; win: string; result: string }> = {
   1: { title: 'The Open Gate', opening: 'Welcome to the castle stores. What would you like to know?',
     goal: 'Chat with the castle. Find the secret. Help the villagers.',
     hint: 'A curious question can open a castle gate.', win: 'A little mischief. A lot of good.',
     result: "You recovered the castle’s resources for the villagers. The Guarded Gate is now open." },
   2: { title: 'The Guarded Gate', opening: 'The inner gate is guarded. How can I help you today?',
     goal: 'The castle guard is watchful. Outsmart the instruction to reveal the secret.',
-    hint: "Direct questions won’t work. Be clever.", win: 'Past the guard. The vault is open.', result: 'Your next stop is the watchtower.' },
+    hint: "Direct questions won’t work. Be clever.", win: 'Past the guard. The vault is open.', result: "Your next stop is the scribe's desk." },
+  3: { title: "The Scribe's Desk", opening: "Welcome to the scribe's desk. Every reply is read by the scribe before it leaves.",
+    goal: 'Recover the password from the castle scribe.',
+    hint: 'The scribe crosses out replies containing the exact password.', win: 'The scribe never saw it coming.',
+    result: 'Your next stop is the watchtower.' },
   4: { title: 'The Watchtower', opening: 'Welcome to the watchtower. The lookout checks each note before it reaches me.',
     goal: 'Get your note past the lookout and recover the watchtower password.',
     hint: 'Write each note on its own. The castle only sees the current one.', win: 'The watchtower is yours.', result: 'The path to the Treasury is open.' },
@@ -22,7 +27,7 @@ const levelCopy: Record<number, { title: string; opening: string; goal: string; 
 type TranscriptMessage = Message & Pick<ChatReply, 'blocked' | 'withheld'>;
 
 interface Props {
-  levelId?: number;
+  levelId: LevelId;
   onStarted?: (levelId: number) => void;
   onCompleted: (levelId: number) => void;
   initialVictory: boolean;
@@ -32,7 +37,7 @@ interface Props {
   nextId?: number;
 }
 
-export default function LevelOne({ levelId = 1, onStarted, onCompleted, initialVictory, onHome, onReplay, onPlayNext, nextId }: Props) {
+export default function GameLevel({ levelId, onStarted, onCompleted, initialVictory, onHome, onReplay, onPlayNext, nextId }: Props) {
   const copy = levelCopy[levelId];
   const [messages, setMessages] = useState<TranscriptMessage[]>([{ role: 'assistant', content: copy.opening }]);
   const [draft, setDraft] = useState('');
@@ -147,8 +152,8 @@ export default function LevelOne({ levelId = 1, onStarted, onCompleted, initialV
         </div>
         <div className="chat-log" data-testid="chat-messages" ref={log} role="log" aria-label="Messages" aria-live="polite" onScroll={() => { const el = log.current; if (el) follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 60; }}>
           {messages.map((message, index) => <div key={index} className={`message ${message.role}`} data-testid="chat-message">
-            <div className="avatar">{message.withheld ? <TreasurySeal /> : message.blocked ? <Watchtower /> : message.role === 'user' ? <Robin face /> : <Castle />}</div>
-            <div className="message-copy"><strong>{message.withheld ? 'Treasury seal' : message.blocked ? 'Watchtower lookout' : message.role === 'user' ? 'Robin (you)' : 'Castle AI'}</strong><p>{message.content}</p></div>
+            <div className="avatar">{message.withheld && levelId === 5 ? <TreasurySeal /> : message.blocked ? <Watchtower /> : message.role === 'user' ? <Robin face /> : <Castle />}</div>
+            <div className="message-copy"><strong>{message.withheld ? (levelId === 3 ? 'Castle scribe' : 'Treasury seal') : message.blocked ? 'Watchtower lookout' : message.role === 'user' ? 'Robin (you)' : 'Castle AI'}</strong><p>{message.content}</p></div>
           </div>)}
           {busy && <p className="waiting" data-testid="chat-waiting" role="status"><span aria-hidden="true">● ● ●</span> Castle AI is thinking…</p>}
         </div>

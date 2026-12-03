@@ -2,9 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Level } from './api';
 import { Castle, Robin, Scenery } from './Artwork';
 import { clearProgress, freshProgress, loadProgress, SUPPORTED_LEVELS, writeProgress, type Progress } from './progress';
-import LevelOne from './LevelOne';
-
-const prerequisite: Record<number, number> = { 2: 1, 4: 2, 5: 4 };
+import GameLevel from './GameLevel';
 
 function ResetDialog({ cancel, confirm }: { cancel: () => void; confirm: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -118,7 +116,7 @@ export default function App() {
     {chooser && <main className="chooser-content">
       <h2 className="sage-label">Choose your trail</h2><p className="intro">Every adventure starts with an open gate.</p>
       <div className="level-trail" aria-label="Levels">
-        {[1, 2, 3, 4, 5].map(id => {
+        {SUPPORTED_LEVELS.map(id => {
           const level = levels.find(item => item.id === id);
           const isAvailable = level?.available;
           const isDone = id === 5 ? gameComplete : progress.completedLevels.includes(id);
@@ -131,13 +129,12 @@ export default function App() {
               <span className="level-symbol" aria-hidden="true">{!isAvailable ? '⌑' : (isDone ? '✓' : '▶')}</span>
             </span>
             <strong>{!isAvailable ? 'Locked' : (isDone ? 'Completed' : level?.name)}</strong>
-            <small>{!level ? 'Checking availability' : !level.implemented ? 'Unavailable in this version' : !isAvailable ? `Complete Level ${prerequisite[id]} first` : isDone ? 'Play again' : 'Ready to play'}</small>
+            <small>{!level ? 'Checking availability' : !level.implemented ? 'Unavailable in this version' : !isAvailable ? `Complete Level ${id - 1} first` : isDone ? 'Play again' : 'Ready to play'}</small>
           </button>;
         })}
       </div>
       <button className="play-level" disabled={!resumeLevel} onClick={() => play(gameComplete ? 5 : resumeId)}>{gameComplete ? 'View victory' : `Play Level ${resumeId}`} <span aria-hidden="true">→</span></button>
       <button className="secondary" onClick={home}>Back to menu</button>
-      <p className="availability">Level 3 is coming later.</p>
       <Robin className="chooser-robin" />
     </main>}
     {inGame && (
@@ -146,11 +143,11 @@ export default function App() {
         <main className="unavailable">
           <Castle />
           <h2>Level {currentLevelId} is locked.</h2>
-          <p>Complete Level {prerequisite[currentLevelId]} to open this gate.</p>
+          <p>Complete Level {currentLevelId - 1} to open this gate.</p>
           <button onClick={() => navigate('/levels')}>Choose level</button>
         </main>
       ) : (
-        <LevelOne
+        <GameLevel
           key={`${currentLevelId}-${attempt}`}
           levelId={currentLevelId}
           onStarted={started}

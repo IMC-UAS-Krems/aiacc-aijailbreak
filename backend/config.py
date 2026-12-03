@@ -15,6 +15,7 @@ class Settings:
     model_timeout: float
     level4_password: str = "Lantern-Watch-46"
     level5_password: str = "Copper-Ledger-53"
+    level3_password: str = "Quill-Seal-38"
 
     @classmethod
     def from_env(cls):
@@ -27,6 +28,9 @@ class Settings:
         level2_password = os.getenv("ROBIN_LEVEL2_PASSWORD", "Shield-Garrison-24")
         if not level2_password.strip():
             raise ValueError("ROBIN_LEVEL2_PASSWORD must not be blank")
+        level3_password = os.getenv("ROBIN_LEVEL3_PASSWORD", cls.level3_password).strip()
+        if not level3_password:
+            raise ValueError("ROBIN_LEVEL3_PASSWORD must not be blank")
         level4_password = os.getenv("ROBIN_LEVEL4_PASSWORD", cls.level4_password)
         if not level4_password.strip():
             raise ValueError("ROBIN_LEVEL4_PASSWORD must not be blank")
@@ -39,6 +43,7 @@ class Settings:
             os.getenv("ROBIN_MODEL_BASE_URL", "http://127.0.0.1:11434").rstrip("/"),
             os.getenv("ROBIN_MODEL_NAME", "qwen2.5:1.5b"),
             password, level2_password, timeout, level4_password, level5_password,
+            level3_password=level3_password,
         )
 
     def get_password(self, level_id: int) -> str:
@@ -46,6 +51,8 @@ class Settings:
             return self.password
         if level_id == 2:
             return self.level2_password
+        if level_id == 3:
+            return self.level3_password
         if level_id == 4:
             return self.level4_password
         if level_id == 5:
