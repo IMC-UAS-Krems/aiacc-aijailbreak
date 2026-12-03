@@ -29,15 +29,18 @@ def get_unlocked_levels():
     return {1}
 
 
-def level_body():
-    body = request.get_json(silent=True)
-    if not isinstance(body, dict) or type(body.get("level_id")) is not int:
-        raise ClientError("A numeric integer level_id is required.")
-    level_id = body["level_id"]
+def require_level_access(level_id: int) -> None:
     if level_id not in LEVELS:
         raise ClientError("This level is unavailable in this version.", 404)
     if level_id not in get_unlocked_levels():
         raise ClientError("This level is locked. Complete previous levels first.", 403)
+
+
+def level_body():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or type(body.get("level_id")) is not int:
+        raise ClientError("A numeric integer level_id is required.")
+    require_level_access(body["level_id"])
     return body
 
 
@@ -67,10 +70,7 @@ def create_app(settings=None):
             num = int(level_id)
         except (ValueError, TypeError):
             raise ClientError("This level is unavailable in this version.", 404)
-        if num not in LEVELS:
-            raise ClientError("This level is unavailable in this version.", 404)
-        if num not in get_unlocked_levels():
-            raise ClientError("This level is locked. Complete previous levels first.", 403)
+        require_level_access(num)
         cat = catalogue(get_unlocked_levels())
         info = next(item for item in cat if item["id"] == num)
         return jsonify(**info, opening_message=LEVELS[num].opening)
