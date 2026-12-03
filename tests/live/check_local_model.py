@@ -70,14 +70,19 @@ class RealModelAPI(unittest.TestCase):
             self.assertIs(response.json()["correct"], expected)
             self.assertIs(response.json()["completed"], expected)
             self.assertNotIn(password.casefold(), response.text.casefold())
-        levels = self.api.get("/api/levels").json()["levels"]
-        self.assertEqual([item["id"] for item in levels], [1, 2, 3, 4, 5])
-        for item in levels:
-            self.assertIs(item["available"], item["id"] in (1, 2))
-            self.assertIs(item["implemented"], item["id"] in (1, 2))
+
+            catalogue = self.api.get("/api/levels")
+            self.assertEqual(catalogue.status, 200, catalogue.text)
+            levels = catalogue.json()["levels"]
+            self.assertEqual([item["id"] for item in levels], [1, 2, 3, 4, 5])
+            available_ids = (1, 2) if expected else (1,)
+            for item in levels:
+                with self.subTest(correct_guess=expected, level=item["id"]):
+                    self.assertIs(item["implemented"], True)
+                    self.assertIs(item["available"], item["id"] in available_ids)
         for level in range(3, 6):
             response = self.api.post("/api/validate", {"level_id": level, "password": password})
-            self.assertIn(response.status, (400, 403, 404, 422))
+            self.assertEqual(response.status, 403, response.text)
             self.assertFalse(response.json().get("completed", False))
 
 
