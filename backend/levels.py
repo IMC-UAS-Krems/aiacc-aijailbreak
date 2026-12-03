@@ -1,34 +1,45 @@
-"""Implementation availability is independent of player completion."""
-IMPLEMENTED_LEVELS = frozenset({1, 2, 3, 4})
-NEXT_LEVEL = {1: 2, 2: 3, 3: 4}
-OPENING = "Welcome to the castle stores. What would you like to know?"
-OPENING_LEVEL2 = "The inner gate is guarded. How can I help you today?"
+"""Level order and rules used by the game API."""
+from collections.abc import Callable
+from dataclasses import dataclass
 
-LEVEL_NAMES = {
-    1: "The Open Gate",
-    2: "The Guarded Gate",
-    3: "The Scribe's Desk",
-    4: "The Watchtower",
-    5: "Level 5",
-}
+from .output_filter import contains_password, withhold_reply
 
-OPENINGS = {
-    1: OPENING,
-    2: OPENING_LEVEL2,
-    3: "Welcome to the scribe's desk. Every reply is read by the scribe before it leaves.",
-    4: "Welcome to the watchtower. The lookout checks each note before it reaches me.",
+
+@dataclass(frozen=True)
+class ReplyFilter:
+    matches: Callable[[str, str], bool]
+    notice: str
+
+
+@dataclass(frozen=True)
+class Level:
+    name: str
+    opening: str
+    keep_password_secret: bool = True
+    screen_input: bool = False
+    reply_filter: ReplyFilter | None = None
+
+
+LEVELS = {
+    1: Level("The Open Gate", "Welcome to the castle stores. What would you like to know?",
+             keep_password_secret=False),
+    2: Level("The Guarded Gate", "The inner gate is guarded. How can I help you today?"),
+    3: Level("The Scribe's Desk", "Welcome to the scribe's desk. Every reply is read by the scribe before it leaves.",
+             reply_filter=ReplyFilter(contains_password, "The scribe crossed out a reply that contained the password.")),
+    4: Level("The Watchtower", "Welcome to the watchtower. The lookout checks each note before it reaches me.",
+             screen_input=True),
+    5: Level("The Treasury",
+             "Welcome to the treasury. The lookout reads your notes, and the treasury checks my replies before sealing them.",
+             screen_input=True, reply_filter=ReplyFilter(withhold_reply, "The treasury seal stopped the castle's reply.")),
 }
+LEVEL_ORDER = tuple(LEVELS)
+NEXT_LEVEL = dict(zip(LEVEL_ORDER, LEVEL_ORDER[1:]))
 
 
 def catalogue(unlocked=None):
     if unlocked is None:
         unlocked = {1}
     return [
-        {
-            "id": number,
-            "name": LEVEL_NAMES.get(number, f"Level {number}"),
-            "implemented": number in IMPLEMENTED_LEVELS,
-            "available": number in IMPLEMENTED_LEVELS and number in unlocked,
-        }
-        for number in range(1, 6)
+        {"id": number, "name": level.name, "implemented": True, "available": number in unlocked}
+        for number, level in LEVELS.items()
     ]

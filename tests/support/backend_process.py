@@ -39,7 +39,8 @@ def running_backend(model_url, *, password=PASSWORD, level2_password=LEVEL2_PASS
         "ROBIN_HOST": "127.0.0.1", "ROBIN_PORT": str(port),
         "ROBIN_MODEL_BASE_URL": model_url, "ROBIN_MODEL_NAME": model_name,
         "ROBIN_LEVEL1_PASSWORD": password, "ROBIN_LEVEL2_PASSWORD": level2_password,
-        "ROBIN_LEVEL3_PASSWORD": LEVEL3_PASSWORD, "ROBIN_LEVEL4_PASSWORD": LEVEL4_PASSWORD,
+        # Exercise the same trimmed configuration value in the filter and validator.
+        "ROBIN_LEVEL3_PASSWORD": f"  {LEVEL3_PASSWORD}  ", "ROBIN_LEVEL4_PASSWORD": LEVEL4_PASSWORD,
         "ROBIN_MODEL_TIMEOUT_SECONDS": "0.3",
         "PYTHONUNBUFFERED": "1",
     }

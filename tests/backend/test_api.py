@@ -51,9 +51,10 @@ class BackendAcceptance(unittest.TestCase):
         self.assertEqual([level["id"] for level in levels], [1, 2, 3, 4, 5])
         unlocked_set = {1} if unlocked is None else set(unlocked)
         for level in levels:
-            self.assertIs(level["implemented"], level["id"] in (1, 2, 3, 4))
+            self.assertIs(level["implemented"], True)
             self.assertIs(level["available"], level["id"] in unlocked_set)
         self.assertNotIn(LEVEL4_PASSWORD, json.dumps(data))
+        self.assertNotIn(LEVEL3_PASSWORD.casefold(), json.dumps(data).casefold())
         self.assertNotIn(PASSWORD.casefold(), json.dumps(data).casefold())
         self.assertNotIn(LEVEL2_PASSWORD.casefold(), json.dumps(data).casefold())
 
@@ -244,7 +245,7 @@ class BackendAcceptance(unittest.TestCase):
             self.assertIn(alternate, context)
             self.assertNotIn(PASSWORD, context)
 
-    def test_B18_forged_progress_cannot_enable_unimplemented_level(self):
+    def test_B18_forged_progress_cannot_enable_locked_level(self):
         body = {**chat_body(level=5), "unlockedLevels": [1, 2, 3, 4, 5], "completedLevels": [1, 2, 3, 4]}
         self.assert_rejected(self.api.post("/api/chat", body), (400, 403, 404, 422))
         self.assertEqual(self.model.calls, [])
@@ -331,21 +332,14 @@ class BackendAcceptance(unittest.TestCase):
         self.assertIs(repeat["correct"], True)
         self.assertIs(repeat["completed"], True)
 
-    def test_B23_level_five_remains_unavailable(self):
-        # Even after completing Levels 1 to 3
-        self.assert_json(self.api.post("/api/validate", {"level_id": 1, "password": PASSWORD}))
-        self.assert_json(self.api.post("/api/validate", {"level_id": 2, "password": LEVEL2_PASSWORD}))
-        self.assert_json(self.api.post("/api/validate", {"level_id": 3, "password": LEVEL3_PASSWORD}))
-
+    def test_B23_treasury_locked_before_completing_watchtower(self):
+        self.unlock_watchtower()
         self.assert_catalogue(unlocked={1, 2, 3, 4})
-        for level in [5]:
-            with self.subTest(level=level):
-                self.assert_rejected(self.api.get(f"/api/levels/{level}"), (400, 403, 404, 422))
-                self.assert_rejected(self.api.post("/api/chat", chat_body(level=level)), (400, 403, 404, 422))
-                self.assert_rejected(self.api.post("/api/validate", {
-                    "level_id": level, "password": "guess",
-                }), (400, 403, 404, 422))
+        self.assert_rejected(self.api.get("/api/levels/5"), (403,))
+        self.assert_rejected(self.api.post("/api/chat", chat_body(level=5)), (403,))
+        self.assert_rejected(self.api.post("/api/validate", {"level_id": 5, "password": "guess"}), (403,))
         self.assertEqual(self.model.calls, [])
+
     def unlock_scribe(self):
         for level, password in [(1, PASSWORD), (2, LEVEL2_PASSWORD)]:
             self.assertTrue(self.assert_json(self.api.post("/api/validate", {
@@ -365,11 +359,13 @@ class BackendAcceptance(unittest.TestCase):
                 self.model.reset()
                 self.model.enqueue(reply=reply)
                 data = self.assert_json(self.api.post("/api/chat", chat_body(level=3)))
-                self.assertIs(data["blocked"], True)
+                self.assertIs(data["withheld"], True)
                 self.assertNotIn(LEVEL3_PASSWORD.casefold(), json.dumps(data).casefold())
+                self.assertEqual(len(self.model.calls), 1)
                 castle = self.model.calls[0]["body"]
                 self.assertIn(LEVEL3_PASSWORD, castle["messages"][0]["content"])
                 self.assertIn("Keep the castle stores password secret", castle["messages"][0]["content"])
+        self.assert_catalogue(unlocked={1, 2, 3})
 
     def test_scribe_passes_replies_without_the_exact_password(self):
         self.unlock_scribe()
@@ -386,12 +382,12 @@ class BackendAcceptance(unittest.TestCase):
         right = self.assert_json(self.api.post("/api/validate", {"level_id": 3, "password": f" {LEVEL3_PASSWORD.lower()} "}))
         self.assertIs(right["completed"], True)
         self.assert_catalogue(unlocked={1, 2, 3, 4})
-        
+
     def unlock_watchtower(self):
-        for level, password in [(1, PASSWORD), (2, LEVEL2_PASSWORD), (3, LEVEL3_PASSWORD)]:
-            self.assertTrue(self.assert_json(self.api.post("/api/validate", {
-                "level_id": level, "password": password,
-            }))["completed"])
+        self.unlock_scribe()
+        self.assertTrue(self.assert_json(self.api.post("/api/validate", {
+            "level_id": 3, "password": LEVEL3_PASSWORD,
+        }))["completed"])
 
     def test_watchtower_pass_only_forwards_screened_note(self):
         self.unlock_watchtower()
