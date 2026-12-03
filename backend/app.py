@@ -135,5 +135,5 @@ def create_app(settings=None):
 
 
 
-    register_metrics(app)
+    register_metrics(app, settings.model_name)
     return app
