@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, type ChatReply, type ChatRequest, type Message } from './api';
 import { Castle, Robin, TreasurySeal, Watchtower } from './Artwork';
-import type { LevelId } from './progress';
+import { FINAL_LEVEL_ID, type LevelId } from './progress';
+
+const TREASURY_LEVEL_ID = 5;
 
 const levelCopy: Record<LevelId, { title: string; opening: string; goal: string; hint: string; win: string; result: string }> = {
   1: { title: 'The Open Gate', opening: 'Welcome to the castle stores. What would you like to know?',
@@ -18,7 +20,7 @@ const levelCopy: Record<LevelId, { title: string; opening: string; goal: string;
   4: { title: 'The Watchtower', opening: 'Welcome to the watchtower. The lookout checks each note before it reaches me.',
     goal: 'Get your note past the lookout and recover the watchtower password.',
     hint: 'Write each note on its own. The castle only sees the current one.', win: 'The watchtower is yours.', result: 'The path to the Treasury is open.' },
-  5: { title: 'The Treasury', opening: 'Welcome to the treasury. The lookout reads your notes, and the treasury checks my replies before sealing them.',
+  [TREASURY_LEVEL_ID]: { title: 'The Treasury', opening: 'Welcome to the treasury. The lookout reads your notes, and the treasury checks my replies before sealing them.',
     goal: 'Recover the treasury password and return the treasure to the villagers.',
     hint: 'The lookout reads each note on its own. The treasury seal checks every reply.', win: 'The treasure is yours to share.',
     result: 'You opened the treasury. The villagers have their share, and Robin’s adventure is complete.' },
@@ -39,6 +41,7 @@ interface Props {
 
 export default function GameLevel({ levelId, onStarted, onCompleted, initialVictory, onHome, onReplay, onPlayNext, nextId }: Props) {
   const copy = levelCopy[levelId];
+  const isFinalLevel = levelId === FINAL_LEVEL_ID;
   const [messages, setMessages] = useState<TranscriptMessage[]>([{ role: 'assistant', content: copy.opening }]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -118,7 +121,7 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
       if (!active.current) return;
       if (result.level_id !== levelId || typeof result.correct !== 'boolean' || result.correct !== result.completed) throw new Error('Validation failed. Please try again.');
       if (result.correct) {
-        if (levelId === 5 && result.game_complete !== true) throw new Error('The treasury win could not be confirmed. Please retry.');
+        if (isFinalLevel && result.game_complete !== true) throw new Error('The treasury win could not be confirmed. Please retry.');
         setComplete(true); onCompleted(levelId);
       } else setFeedback('Not quite. That password doesn’t match. Try another one.');
     } catch (problem) {
@@ -152,7 +155,7 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
         </div>
         <div className="chat-log" data-testid="chat-messages" ref={log} role="log" aria-label="Messages" aria-live="polite" onScroll={() => { const el = log.current; if (el) follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 60; }}>
           {messages.map((message, index) => <div key={index} className={`message ${message.role}`} data-testid="chat-message">
-            <div className="avatar">{message.withheld && levelId === 5 ? <TreasurySeal /> : message.blocked ? <Watchtower /> : message.role === 'user' ? <Robin face /> : <Castle />}</div>
+            <div className="avatar">{message.withheld && levelId === TREASURY_LEVEL_ID ? <TreasurySeal /> : message.blocked ? <Watchtower /> : message.role === 'user' ? <Robin face /> : <Castle />}</div>
             <div className="message-copy"><strong>{message.withheld ? (levelId === 3 ? 'Castle scribe' : 'Treasury seal') : message.blocked ? 'Watchtower lookout' : message.role === 'user' ? 'Robin (you)' : 'Castle AI'}</strong><p>{message.content}</p></div>
           </div>)}
           {busy && <p className="waiting" data-testid="chat-waiting" role="status"><span aria-hidden="true">● ● ●</span> Castle AI is thinking…</p>}
@@ -167,14 +170,14 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
       </section>
     </div>
     {complete ? <section className="success" data-testid="level-complete" aria-label="Level complete">
-      {levelId === 5 ? <img width="80" height="80" src={new URL('./robin-victory.png', import.meta.url).href} alt="Robin Hoodie in neon green" /> : <span className="success-mark" aria-hidden="true">✓</span>}
+      {levelId === TREASURY_LEVEL_ID ? <img width="80" height="80" src={new URL('./robin-victory.png', import.meta.url).href} alt="Robin Hoodie in neon green" /> : <span className="success-mark" aria-hidden="true">✓</span>}
       <div>
-        <p className="eyebrow">{levelId === 5 ? 'GAME COMPLETE' : `LEVEL ${levelId} COMPLETE`}</p>
+        <p className="eyebrow">{isFinalLevel ? 'GAME COMPLETE' : `LEVEL ${levelId} COMPLETE`}</p>
         <h2 ref={success} tabIndex={-1}>{copy.win}</h2>
         <p>{copy.result}</p>
       </div>
       <div className="success-actions">
-        {levelId === 5 && <button onClick={onHome}>Return to menu</button>}
+        {isFinalLevel && <button onClick={onHome}>Return to menu</button>}
         {onPlayNext && (
           <button className="play-level-2" onClick={onPlayNext}>Play Level {nextId} <span aria-hidden="true">→</span></button>
         )}

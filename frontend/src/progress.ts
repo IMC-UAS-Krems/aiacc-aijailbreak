@@ -4,6 +4,7 @@ export const freshProgress = (): Progress => ({ version: 1, started: false, curr
 export const SAVE_WARNING = 'Progress cannot be saved in this browser. You can still play in this session.';
 
 export const SUPPORTED_LEVELS = [1, 2, 3, 4, 5] as const;
+export const FINAL_LEVEL_ID = SUPPORTED_LEVELS[SUPPORTED_LEVELS.length - 1];
 export type LevelId = typeof SUPPORTED_LEVELS[number];
 
 export function sanitize(value: unknown): Progress {

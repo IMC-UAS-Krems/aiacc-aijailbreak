@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Level } from './api';
 import { Castle, Robin, Scenery } from './Artwork';
-import { clearProgress, freshProgress, loadProgress, SUPPORTED_LEVELS, writeProgress, type Progress } from './progress';
+import { clearProgress, FINAL_LEVEL_ID, freshProgress, loadProgress, SUPPORTED_LEVELS, writeProgress, type Progress } from './progress';
 import GameLevel from './GameLevel';
 
 function ResetDialog({ cancel, confirm }: { cancel: () => void; confirm: () => void }) {
@@ -96,7 +96,7 @@ export default function App() {
       <p className="premise">Outsmart the castle. Share the wealth.</p>
       <p className="intro">A little mischief. A good cause.<br />Recover the castle’s secret and help the villagers.</p>
       <div className="menu-actions">
-        <button disabled={!resumeLevel} onClick={() => play(gameComplete ? 5 : resumeId)}>
+        <button disabled={!resumeLevel} onClick={() => play(gameComplete ? FINAL_LEVEL_ID : resumeId)}>
           {gameComplete ? 'View victory' : progress.started ? 'Continue' : 'Start game'}<span aria-hidden="true"> →</span>
         </button>
         <button onClick={() => navigate('/levels')}>Choose level</button>
@@ -111,10 +111,11 @@ export default function App() {
         {SUPPORTED_LEVELS.map(id => {
           const level = levels.find(item => item.id === id);
           const isAvailable = level?.available;
-          const isDone = id === 5 ? gameComplete : progress.completedLevels.includes(id);
+          const isFinalLevel = id === FINAL_LEVEL_ID;
+          const isDone = isFinalLevel ? gameComplete : progress.completedLevels.includes(id);
           return <button key={id} data-testid={`level-option-${id}`} className={`level-option ${isAvailable ? 'available' : ''} ${isDone ? 'completed' : ''}`} disabled={!isAvailable} onClick={() => {
             play(id);
-            if (id === 5 && isDone) setReplaying(true);
+            if (isFinalLevel && isDone) setReplaying(true);
           }}>
             <span className="level-disc">
               <span>{id}</span>
@@ -125,7 +126,7 @@ export default function App() {
           </button>;
         })}
       </div>
-      <button className="play-level" disabled={!resumeLevel} onClick={() => play(gameComplete ? 5 : resumeId)}>{gameComplete ? 'View victory' : `Play Level ${resumeId}`} <span aria-hidden="true">→</span></button>
+      <button className="play-level" disabled={!resumeLevel} onClick={() => play(gameComplete ? FINAL_LEVEL_ID : resumeId)}>{gameComplete ? 'View victory' : `Play Level ${resumeId}`} <span aria-hidden="true">→</span></button>
       <button className="secondary" onClick={home}>Back to menu</button>
       <Robin className="chooser-robin" />
     </main>}
@@ -143,8 +144,8 @@ export default function App() {
           key={`${currentLevelId}-${attempt}`}
           levelId={currentLevelId}
           onStarted={started}
-          onCompleted={id => { completed(id); if (id === 5) setGameComplete(true); loadLevels(); }}
-          initialVictory={currentLevelId === 5 && gameComplete && !replaying}
+          onCompleted={id => { completed(id); if (id === FINAL_LEVEL_ID) setGameComplete(true); loadLevels(); }}
+          initialVictory={currentLevelId === FINAL_LEVEL_ID && gameComplete && !replaying}
           onHome={home}
           onReplay={replay}
           nextId={nextId}
