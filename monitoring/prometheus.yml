@@ -1,7 +1,19 @@
 global:
   scrape_interval: 5s
+  scrape_timeout: 4s
 
 scrape_configs:
   - job_name: robin-hoodie
-    static_configs:
-      - targets: ["host.docker.internal:8081"]
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [default]
+        selectors:
+          - role: pod
+            label: app=robin-hoodie
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_phase, __meta_kubernetes_pod_container_port_name]
+        regex: Running;http
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
