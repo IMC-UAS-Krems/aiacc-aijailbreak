@@ -200,6 +200,14 @@ robin_carbon_intensity_grams_per_kwh
 
 Energy and emissions counters may not appear until qualifying chat requests have been processed.
 
+### Automated Monitoring Verification
+
+The monitoring system can also be checked using the automated
+verification script:
+
+```bash
+./scripts/check_monitoring_k8s.sh
+
 ## 8. Storage Limitations
 
 The demonstration Prometheus and Grafana manifests currently use Kubernetes `emptyDir` volumes.
