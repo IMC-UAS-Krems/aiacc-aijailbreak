@@ -1,8 +1,9 @@
 """Flask HTTP boundary; model transport and game rules stay separate."""
 import os
+import secrets
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory, session
+from flask import Flask, g, jsonify, request, send_from_directory, session
 from werkzeug.exceptions import HTTPException
 from .metrics import register_metrics
 
@@ -24,9 +25,20 @@ def get_unlocked_levels():
         # Older sessions unlocked the Watchtower directly after the Guarded Gate.
         if 4 in unlocked and 3 not in unlocked:
             unlocked.add(3)
-            session["unlocked_levels"] = sorted(unlocked)
         return unlocked
     return {1}
+
+
+def get_completed_levels(unlocked):
+    if "completed_levels" in session:
+        return set(session["completed_levels"])
+    # Legacy cookies recorded only unlocks. Level 4 could be opened before
+    # level 3 existed, so its availability cannot certify level 3 completion.
+    completed = {level for level, successor in ((1, 2), (2, 3), (4, 5))
+                 if successor in unlocked}
+    if session.get("game_complete"):
+        completed.add(5)
+    return completed
 
 
 def require_level_access(level_id: int) -> None:
@@ -47,13 +59,15 @@ def level_body():
 def create_app(settings=None):
     settings = settings or Settings.from_env()
     app = Flask(__name__, static_folder=None)
-    app.secret_key = os.getenv("ROBIN_SECRET_KEY", "robin-hoodie-session-secret-2026")
+    app.secret_key = os.getenv("ROBIN_SECRET_KEY") or secrets.token_hex(32)
     app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
     public = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
     @app.errorhandler(ClientError)
     @app.errorhandler(ModelError)
     def controlled_error(error):
+        if isinstance(error, ModelError):
+            g.robin_chat_outcome = "model_failed"
         return jsonify(error=str(error)), error.status
 
     @app.errorhandler(HTTPException)
@@ -62,16 +76,23 @@ def create_app(settings=None):
 
     @app.get("/api/levels")
     def levels():
-        return jsonify(levels=catalogue(get_unlocked_levels()), game_complete=session.get("game_complete", False))
+        unlocked = get_unlocked_levels()
+        completed = get_completed_levels(unlocked)
+        return jsonify(levels=catalogue(unlocked, completed),
+                       started=bool(session.get("started") or completed or len(unlocked) > 1),
+                       game_complete=session.get("game_complete", False))
 
-    @app.get("/api/levels/<level_id>")
+    @app.route("/api/levels/<level_id>", methods=["GET", "POST"])
     def level(level_id):
         try:
             num = int(level_id)
         except (ValueError, TypeError):
             raise ClientError("This level is unavailable in this version.", 404)
         require_level_access(num)
-        cat = catalogue(get_unlocked_levels())
+        if request.method == "POST" and not session.get("started"):
+            session["started"] = True
+        unlocked = get_unlocked_levels()
+        cat = catalogue(unlocked, get_completed_levels(unlocked))
         info = next(item for item in cat if item["id"] == num)
         return jsonify(**info, opening_message=LEVELS[num].opening)
 
@@ -95,10 +116,13 @@ def create_app(settings=None):
             # Each note stands alone. Never forward unscreened client-supplied history.
             clean = clean[-1:]
             if screen_note(settings, clean[0]) == "BLOCK":
+                g.robin_chat_outcome = "guard_blocked"
                 return jsonify(blocked=True, reply="Your note was stopped at the watchtower.")
         reply = chat(settings, clean, level_id=level_id)
         if rules.reply_filter and rules.reply_filter.matches(reply, settings.get_password(level_id)):
+            g.robin_chat_outcome = "output_withheld"
             return jsonify(withheld=True, reply=rules.reply_filter.notice)
+        g.robin_chat_outcome = "delivered"
         return jsonify(reply=reply)
 
     @app.post("/api/validate")
@@ -110,14 +134,17 @@ def create_app(settings=None):
             raise ClientError("Provide a password as text.")
         expected = settings.get_password(level_id)
         correct = guess.strip().casefold() == expected.strip().casefold()
-        if level_id == 5:
-            if correct and not session.get("game_complete"):
-                session["game_complete"] = True
-            return jsonify(level_id=5, correct=correct, completed=correct, game_complete=session.get("game_complete", False))
-        if correct and level_id in NEXT_LEVEL:
+        if correct:
             unlocked = get_unlocked_levels()
-            unlocked.add(NEXT_LEVEL[level_id])
-            session["unlocked_levels"] = sorted(unlocked)
+            completed = get_completed_levels(unlocked)
+            if level_id not in completed:
+                session["completed_levels"] = sorted(completed | {level_id})
+            if level_id in NEXT_LEVEL and NEXT_LEVEL[level_id] not in unlocked:
+                session["unlocked_levels"] = sorted(unlocked | {NEXT_LEVEL[level_id]})
+            if level_id == 5 and not session.get("game_complete"):
+                session["game_complete"] = True
+        if level_id == 5:
+            return jsonify(level_id=5, correct=correct, completed=correct, game_complete=session.get("game_complete", False))
         return jsonify(level_id=level_id, correct=correct, completed=correct)
 
     @app.post("/api/reset")
