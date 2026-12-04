@@ -10,8 +10,14 @@ def main():
     parser = argparse.ArgumentParser(description="Robin Hoodie local game API")
     parser.add_argument("--host", default=settings.host)
     parser.add_argument("--port", type=int, default=settings.port)
+    parser.add_argument("--production", action="store_true", help="Serve the game with Waitress.")
     args = parser.parse_args()
-    create_app(settings).run(host=args.host, port=args.port, debug=False, use_reloader=False, threaded=True)
+    app = create_app(settings)
+    if args.production:
+        from waitress import serve
+        serve(app, host=args.host, port=args.port)
+    else:
+        app.run(host=args.host, port=args.port, debug=False, use_reloader=False, threaded=True)
 
 
 if __name__ == "__main__":
