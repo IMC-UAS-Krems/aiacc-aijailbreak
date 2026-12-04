@@ -225,3 +225,5 @@ frontend/dist/
 *.tsbuildinfo
 
 .DS_Store
+# R session history
+.Rhistory
