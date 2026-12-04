@@ -1,141 +1,268 @@
 {
-  "__inputs": [
-    {
-      "name": "DS_PROMETHEUS",
-      "label": "prometheus",
-      "description": "",
-      "type": "datasource",
-      "pluginId": "prometheus",
-      "pluginName": "Prometheus"
-    }
+  "title": "Robin Hoodie Monitoring",
+  "uid": "adr4d85",
+  "tags": [
+    "robin-hoodie"
   ],
-  "__elements": {},
-  "__requires": [
-    {
-      "type": "grafana",
-      "id": "grafana",
-      "name": "Grafana",
-      "version": "12.4.3"
-    },
-    {
-      "type": "datasource",
-      "id": "prometheus",
-      "name": "Prometheus",
-      "version": "1.0.0"
-    },
-    {
-      "type": "panel",
-      "id": "stat",
-      "name": "Stat",
-      "version": ""
-    }
-  ],
-  "annotations": {
-    "list": [
-      {
-        "builtIn": 1,
-        "datasource": {
-          "type": "grafana",
-          "uid": "-- Grafana --"
-        },
-        "enable": true,
-        "hide": true,
-        "iconColor": "rgba(0, 211, 255, 1)",
-        "name": "Annotations & Alerts",
-        "type": "dashboard"
-      }
-    ]
+  "schemaVersion": 42,
+  "version": 4,
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
   },
-  "editable": true,
-  "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
-  "links": [],
+  "graphTooltip": 1,
   "panels": [
     {
+      "id": 1,
+      "title": "Chat traffic and service health",
+      "description": "Rolling five-minute chat volume by HTTP status, including client errors. A service failure appears as 5xx. Healthy scrape targets are counted separately.",
+      "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
+        "uid": "robin-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 10
       },
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "spanNulls": false
           }
         },
         "overrides": []
       },
-      "gridPos": {
-        "h": 5,
-        "w": 11,
-        "x": 0,
-        "y": 0
-      },
-      "id": 1,
       "options": {
-        "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "percentChangeColorMode": "standard",
-        "reduceOptions": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
           "calcs": [
             "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+          ]
         },
-        "showPercentChange": false,
-        "textMode": "auto",
-        "wideLayout": true
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "pluginVersion": "12.4.3",
       "targets": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "editorMode": "code",
-          "exemplar": false,
-          "expr": "sum(robin_http_requests_total{job=\"robin-hoodie\", route=\"/api/chat\"})",
-          "instant": true,
-          "legendFormat": "__auto",
-          "range": false,
-          "refId": "A"
+          "refId": "A",
+          "expr": "sum by (status) (increase(robin_http_requests_total{job=\"robin-hoodie\",route=\"/api/chat\"}[5m]))",
+          "legendFormat": "HTTP {{status}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(up{job=\"robin-hoodie\"}) or vector(0)",
+          "legendFormat": "Healthy scrape targets",
+          "range": true
         }
-      ],
-      "title": "New panel with Chat requests.",
-      "type": "stat"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Chat response time",
+      "description": "Approximate p95 end-to-end Flask request latency. The number of chat requests in the same five-minute window helps interpret small demo samples.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "robin-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Chat requests in 5m"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(robin_http_request_duration_seconds_bucket{job=\"robin-hoodie\",route=\"/api/chat\"}[5m])))",
+          "legendFormat": "p95 latency",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(increase(robin_http_request_duration_seconds_count{job=\"robin-hoodie\",route=\"/api/chat\"}[5m]))",
+          "legendFormat": "Chat requests in 5m",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "AI outcomes by model",
+      "description": "Attempt outcomes from guard and generation. A guard block or withheld reply is expected application behavior. A model failure is a service error. The active series marks models configured on scraped pods.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "robin-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (model, outcome) (increase(robin_chat_outcomes_total{job=\"robin-hoodie\"}[5m]))",
+          "legendFormat": "{{model}} · {{outcome}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (model) (robin_active_model_info{job=\"robin-hoodie\"})",
+          "legendFormat": "Active · {{model}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Estimated operational carbon per delivered reply",
+      "description": "Estimated grams from all eligible attempts (including failures) divided by delivered replies by model over five minutes. Uses assumed watts × wall time and simulated intensity at completion. Overlapping requests can count shared host time twice. The ratio has no value for an empty denominator. Intensity shows the highest reading across scraped pods.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "robin-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:gCO₂e/reply",
+          "min": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Simulated grid intensity"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:gCO₂e/kWh"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (model) (increase(robin_chat_emissions_grams_total{job=\"robin-hoodie\"}[5m])) / (sum by (model) (increase(robin_chat_outcomes_total{job=\"robin-hoodie\",outcome=\"delivered\"}[5m])) > 0)",
+          "legendFormat": "{{model}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max(robin_carbon_intensity_grams_per_kwh{job=\"robin-hoodie\"})",
+          "legendFormat": "Simulated grid intensity",
+          "range": true
+        }
+      ]
     }
-  ],
-  "preload": false,
-  "schemaVersion": 42,
-  "tags": [],
-  "templating": {
-    "list": []
-  },
-  "time": {
-    "from": "now-6h",
-    "to": "now"
-  },
-  "timepicker": {},
-  "timezone": "browser",
-  "title": "Robin Hoodie Monitoring",
-  "uid": "adr4d85",
-  "version": 3,
-  "weekStart": ""
+  ]
 }

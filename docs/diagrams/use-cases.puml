@@ -1,0 +1,15 @@
+@startuml
+left to right direction
+actor Player
+actor "Demo operator" as Operator
+rectangle "Robin Hoodie" {
+  usecase "Converse with the castle" as Chat
+  usecase "Complete an unlocked level" as Complete
+  usecase "Exercise carbon-aware\nmodel selection" as Adapt
+  usecase "Observe the game" as Observe
+}
+Player -- Chat
+Player -- Complete
+Operator -- Adapt
+Operator -- Observe
+@enduml

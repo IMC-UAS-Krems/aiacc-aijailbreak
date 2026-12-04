@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Level } from './api';
 import { Castle, Robin, Scenery } from './Artwork';
-import { clearProgress, FINAL_LEVEL_ID, freshProgress, loadProgress, SUPPORTED_LEVELS, writeProgress, type Progress } from './progress';
+import { clearLegacyProgress, FINAL_LEVEL_ID, resumeLevel, SUPPORTED_LEVELS } from './progress';
 import GameLevel from './GameLevel';
 
 function ResetDialog({ cancel, confirm }: { cancel: () => void; confirm: () => void }) {
@@ -15,10 +15,8 @@ function ResetDialog({ cancel, confirm }: { cancel: () => void; confirm: () => v
 }
 
 export default function App() {
-  const [initial] = useState(loadProgress);
-  const [progress, setProgress] = useState(initial.progress);
-  const progressRef = useRef(initial.progress);
-  const [warning, setWarning] = useState(initial.warning);
+  const [started, setStarted] = useState(false);
+  const [warning, setWarning] = useState('');
   const [path, setPath] = useState(window.location.pathname);
   const [attempt, setAttempt] = useState(0);
   const [resetOpen, setResetOpen] = useState(false);
@@ -26,52 +24,38 @@ export default function App() {
   const [replaying, setReplaying] = useState(false);
   const [levels, setLevels] = useState<Level[]>([]);
   const [catalogueError, setCatalogueError] = useState('');
+  const catalogueRequest = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   const loadLevels = useCallback(() => {
+    catalogueRequest.current?.abort();
+    const request = new AbortController();
+    catalogueRequest.current = request;
     setCatalogueError('');
-    api<{ levels: Level[]; game_complete: boolean }>('/levels').then(data => {
+    api<{ levels: Level[]; game_complete: boolean; started: boolean }>('/levels', undefined, request.signal).then(data => {
+      if (request.signal.aborted) return;
       if (!Array.isArray(data.levels)) throw new Error('Invalid level catalogue. Please restart the local backend.');
       setGameComplete(data.game_complete === true);
+      setStarted(data.started === true);
       setLevels(data.levels);
-    }).catch(error => setCatalogueError(error.message));
+    }).catch(error => { if (!request.signal.aborted) setCatalogueError(error.message); });
   }, []);
-  useEffect(loadLevels, [loadLevels]);
   useEffect(() => {
-    const back = () => { setReplaying(false); setPath(window.location.pathname); setAttempt(n => n + 1); };
+    loadLevels();
+    return () => catalogueRequest.current?.abort();
+  }, [loadLevels]);
+  useEffect(() => {
+    const back = () => { setReplaying(false); setPath(window.location.pathname); setAttempt(n => n + 1); loadLevels(); };
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
-  }, []);
+  }, [loadLevels]);
   useEffect(() => { heading.current?.focus(); }, [path]);
 
-  const persist = useCallback((update: (old: Progress) => Progress) => {
-    const prev = progressRef.current;
-    const next = update(prev);
-    if (
-      prev.started === next.started &&
-      prev.currentLevel === next.currentLevel &&
-      prev.completedLevels.length === next.completedLevels.length &&
-      prev.completedLevels.every((val, idx) => val === next.completedLevels[idx])
-    ) {
-      return;
-    }
-    progressRef.current = next;
-    setProgress(next);
-    setWarning(writeProgress(next));
-  }, []);
-  const started = useCallback((levelId: number = 1) => persist(old => {
-    if (old.started && old.currentLevel === levelId) return old;
-    return { ...old, started: true, currentLevel: levelId };
-  }), [persist]);
-  const completed = useCallback((levelId: number) => persist(old => {
-    const nextCompleted = Array.from(new Set([...old.completedLevels, levelId])).sort((a, b) => a - b);
-    const nextCurrent = SUPPORTED_LEVELS.find(id => !nextCompleted.includes(id)) ?? levelId;
-    return { ...old, started: true, currentLevel: nextCurrent, completedLevels: nextCompleted };
-  }), [persist]);
   const navigate = useCallback((next: string) => {
     if (next !== window.location.pathname) window.history.pushState({}, '', next);
     setReplaying(false); setPath(next); setAttempt(n => n + 1); window.scrollTo(0, 0);
-  }, []);
+    if (next === '/' || next === '/levels') loadLevels();
+  }, [loadLevels]);
   const home = useCallback(() => navigate('/'), [navigate]);
   const play = useCallback((levelId: number = 1) => navigate(`/level/${levelId}`), [navigate]);
   const replay = useCallback(() => { setReplaying(true); setAttempt(n => n + 1); }, []);
@@ -81,9 +65,8 @@ export default function App() {
   const menu = path === '/';
 
   const available = levels.filter(level => level.available);
-  const resumeLevel = available.find(level => !progress.completedLevels.includes(level.id))
-    ?? available[available.length - 1];
-  const resumeId = resumeLevel?.id ?? 1;
+  const resume = resumeLevel(levels, gameComplete);
+  const resumeId = resume?.id ?? 1;
   const nextId = currentLevelId === undefined ? undefined : SUPPORTED_LEVELS[SUPPORTED_LEVELS.indexOf(currentLevelId) + 1];
 
   return <div className={`app ${inGame ? 'game-view' : 'home-view'}`}>
@@ -96,13 +79,13 @@ export default function App() {
       <p className="premise">Outsmart the castle. Share the wealth.</p>
       <p className="intro">A little mischief. A good cause.<br />Recover the castle’s secret and help the villagers.</p>
       <div className="menu-actions">
-        <button disabled={!resumeLevel} onClick={() => play(gameComplete ? FINAL_LEVEL_ID : resumeId)}>
-          {gameComplete ? 'View victory' : progress.started ? 'Continue' : 'Start game'}<span aria-hidden="true"> →</span>
+        <button disabled={!resume} onClick={() => play(resumeId)}>
+          {gameComplete ? 'View victory' : started ? 'Continue' : 'Start game'}<span aria-hidden="true"> →</span>
         </button>
         <button onClick={() => navigate('/levels')}>Choose level</button>
       </div>
       <p className="availability">{gameComplete ? 'The treasury is open. Your adventure is complete.' : resumeId === 1 ? 'One open gate. Your adventure begins here.' : `Level ${resumeId} is open. Adventure on.`}</p>
-      {progress.started && <button className="text-button" onClick={() => setResetOpen(true)}>Reset progress</button>}
+      {started && <button className="text-button" onClick={() => setResetOpen(true)}>Reset progress</button>}
       <div className="menu-robin"><Robin /><span>Small hoodie. Big heart.</span></div>
     </main>}
     {chooser && <main className="chooser-content">
@@ -112,7 +95,7 @@ export default function App() {
           const level = levels.find(item => item.id === id);
           const isAvailable = level?.available;
           const isFinalLevel = id === FINAL_LEVEL_ID;
-          const isDone = isFinalLevel ? gameComplete : progress.completedLevels.includes(id);
+          const isDone = level?.completed;
           return <button key={id} data-testid={`level-option-${id}`} className={`level-option ${isAvailable ? 'available' : ''} ${isDone ? 'completed' : ''}`} disabled={!isAvailable} onClick={() => {
             play(id);
             if (isFinalLevel && isDone) setReplaying(true);
@@ -126,7 +109,7 @@ export default function App() {
           </button>;
         })}
       </div>
-      <button className="play-level" disabled={!resumeLevel} onClick={() => play(gameComplete ? FINAL_LEVEL_ID : resumeId)}>{gameComplete ? 'View victory' : `Play Level ${resumeId}`} <span aria-hidden="true">→</span></button>
+      <button className="play-level" disabled={!resume} onClick={() => play(resumeId)}>{gameComplete ? 'View victory' : `Play Level ${resumeId}`} <span aria-hidden="true">→</span></button>
       <button className="secondary" onClick={home}>Back to menu</button>
       <Robin className="chooser-robin" />
     </main>}
@@ -143,13 +126,13 @@ export default function App() {
         <GameLevel
           key={`${currentLevelId}-${attempt}`}
           levelId={currentLevelId}
-          onStarted={started}
-          onCompleted={id => { completed(id); if (id === FINAL_LEVEL_ID) setGameComplete(true); loadLevels(); }}
+          onStarted={() => setStarted(true)}
+          onCompleted={loadLevels}
           initialVictory={currentLevelId === FINAL_LEVEL_ID && gameComplete && !replaying}
           onHome={home}
           onReplay={replay}
           nextId={nextId}
-          onPlayNext={nextId === undefined ? undefined : () => play(nextId)}
+          onPlayNext={nextId !== undefined && available.some(level => level.id === nextId) ? () => play(nextId) : undefined}
         />
       )
     )}
@@ -159,8 +142,8 @@ export default function App() {
       setResetOpen(false);
       try {
         await api('/reset', {});
-        setWarning(clearProgress()); progressRef.current = freshProgress(); setProgress(progressRef.current);
-        setGameComplete(false); setLevels([]); loadLevels(); home();
+        clearLegacyProgress(); setWarning(''); setStarted(false);
+        setGameComplete(false); setLevels([]); home();
       } catch (error) { setWarning(error instanceof Error ? error.message : 'Could not reset progress.'); }
     }} />}
   </div>;

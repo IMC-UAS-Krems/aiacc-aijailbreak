@@ -46,10 +46,44 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  deployment-config:
+    name: Check Kubernetes and monitoring configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.32.2
+      - name: Render and check deployment resources without a cluster
+        run: |
+          kubectl patch --local -f k8s/game.yaml --type=merge -p '{}' -o json |
+            jq -e '.spec.template.spec.containers[] | select(.name == "robin-hoodie") | .readinessProbe.httpGet.port == "http"'
+          kubectl patch --local -f k8s/game-service.yaml --type=merge -p '{}' -o json |
+            jq -e '.spec.selector.app == "robin-hoodie" and .spec.ports[0].targetPort == "http"'
+          kubectl kustomize monitoring |
+            kubectl patch --local -f - --type=merge -p '{}' -o json |
+            jq -se '[.[] | select(.kind == "ConfigMap") | .data["robin-hoodie-grafana.json"] // empty]
+              | first | fromjson | (.panels | length) == 4'
+      - name: Check Prometheus scrape configuration and dashboard queries
+        run: |
+          docker run --rm --entrypoint /bin/promtool \
+            --volume "$PWD/monitoring:/config:ro" prom/prometheus:v3.5.0 \
+            check config --syntax-only /config/prometheus.yml
+          jq '{groups: [{name: "dashboard", rules: ([.panels[].targets[].expr] | to_entries |
+            map({record: ("robin:dashboard_query_" + (.key | tostring)), expr: .value}))}]}' \
+            monitoring/robin-hoodie-grafana.json > "$RUNNER_TEMP/dashboard-rules.yml"
+          docker run --rm --entrypoint /bin/promtool \
+            --volume "$RUNNER_TEMP/dashboard-rules.yml:/config/rules.yml:ro" prom/prometheus:v3.5.0 \
+            check rules /config/rules.yml
+
   publish:
     name: Check and publish game image
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [backend, frontend]
+    needs: [backend, frontend, deployment-config]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

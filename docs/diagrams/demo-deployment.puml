@@ -1,0 +1,33 @@
+@startuml
+top to bottom direction
+skinparam nodesep 40
+cloud "GitHub Container Registry" as Registry
+node "Demo laptop" {
+  node "Browser" as Browser
+  component "Release watcher" as Watch
+  component "Carbon controller\nand simulator" as Carbon
+  node "Ollama\nQwen 2.5 1.5B and 0.5B" as Ollama
+  node "Minikube" {
+    component "Kubernetes API" as K8s
+    component "Game Service\nNodePort" as Service
+    artifact "Carbon signal\nConfigMap" as Signal
+    node "Game pod" {
+      artifact "Flask + built React UI" as Game
+    }
+    node "Monitoring" {
+      component "Prometheus" as Prom
+      component "Grafana" as Graf
+    }
+  }
+}
+Browser --> Service : HTTP
+Service --> Game : ready endpoints
+Game --> Ollama : inference / 11434
+Watch --> Registry : Pull release
+Watch --> K8s : update image
+Carbon --> K8s : set signal and model tier
+K8s --> Signal : project readings
+Game --> Signal : read mounted files
+Prom --> Game : scrape pod IP / 8000
+Graf --> Prom : Query metrics
+@enduml

@@ -18,8 +18,7 @@ class BackendAcceptance(unittest.TestCase):
     def setUpClass(cls):
         if not os.environ.get("ROBIN_TEST_BACKEND_COMMAND"):
             raise AssertionError(
-                "No game backend yet. Configure ROBIN_TEST_BACKEND_COMMAND as described "
-                "in tests/README.md. These acceptance tests must fail until implemented."
+                "Run scripts/test.ps1 or configure ROBIN_TEST_BACKEND_COMMAND for these integration tests."
             )
         cls.stack = ExitStack()
         cls.addClassCleanup(cls.stack.close)

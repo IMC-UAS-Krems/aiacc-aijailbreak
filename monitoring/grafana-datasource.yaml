@@ -1,0 +1,11 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: robin-prometheus
+    access: proxy
+    url: http://robin-prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 5s

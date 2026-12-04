@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robin-grafana
+spec:
+  selector:
+    matchLabels:
+      app: robin-grafana
+  template:
+    metadata:
+      labels:
+        app: robin-grafana
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: grafana
+          image: grafana/grafana:12.4.3
+          env:
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "true"
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: Viewer
+            - name: GF_AUTH_DISABLE_LOGIN_FORM
+              value: "true"
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: robin-grafana-admin
+                  key: password
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+          volumeMounts:
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources
+              readOnly: true
+            - name: provider
+              mountPath: /etc/grafana/provisioning/dashboards
+              readOnly: true
+            - name: dashboards
+              mountPath: /var/lib/robin-dashboards
+              readOnly: true
+      volumes:
+        - name: datasources
+          configMap:
+            name: robin-grafana-datasources
+        - name: provider
+          configMap:
+            name: robin-grafana-dashboards
+        - name: dashboards
+          configMap:
+            name: robin-dashboard
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: robin-grafana
+spec:
+  selector:
+    app: robin-grafana
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

@@ -1,0 +1,38 @@
+@startuml
+title Publish the game and deploy it to the demo laptop
+hide footbox
+autonumber
+participant "GitHub Actions" as CI
+participant "GitHub Container\nRegistry" as Registry
+participant "PowerShell watcher\non demo laptop" as Watcher
+participant "Minikube" as Cluster
+participant "Game pod" as Game
+participant "Host Ollama" as Model
+
+group Successful push to main
+  CI -> CI : Test Flask and React, build frontend
+  CI -> CI : Build image, start it, check UI and catalogue
+  CI -> Registry : Push image tagged with commit SHA and demo
+  Registry --> CI : Image digest
+end
+group Independent laptop poll (60 s by default)
+  Watcher -> Registry : Pull current demo image
+  Registry --> Watcher : Image with digest and commit label
+  Watcher -> Cluster : Read current image
+  Cluster --> Watcher : Deployment details
+  opt New release digest
+    Watcher -> Cluster : Load image and set Deployment image
+    Watcher -> Cluster : Wait for rollout status
+    alt Rollout and smoke check succeed
+      Watcher -> Game : Check UI, catalogue and a greeting via kubectl exec
+      Game -> Model : Generate a chat reply
+      Model --> Game : Reply
+      Game --> Watcher : Checks pass
+      Watcher -> Watcher : Record verified commit and digest
+    else Rollout or smoke check fails after the image changed
+      Watcher -> Cluster : Restore previous image, preserve carbon settings
+      Cluster --> Watcher : Rollback status
+    end
+  end
+end
+@enduml

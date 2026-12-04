@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robin-hoodie
+spec:
+  selector:
+    matchLabels:
+      app: robin-hoodie
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: robin-hoodie
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: robin-hoodie
+          image: robin-hoodie:demo
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: ROBIN_MODEL_BASE_URL
+              value: http://host.minikube.internal:11434
+            - name: ROBIN_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: robin-session
+                  key: signing-key
+            - name: ROBIN_CARBON_SIGNAL_FILE
+              value: /etc/robin-carbon/intensity
+          readinessProbe:
+            httpGet:
+              path: /api/levels
+              port: http
+            periodSeconds: 3
+            timeoutSeconds: 2
+          volumeMounts:
+            - name: carbon-signal
+              mountPath: /etc/robin-carbon
+              readOnly: true
+      volumes:
+        - name: carbon-signal
+          configMap:
+            name: robin-carbon-signal

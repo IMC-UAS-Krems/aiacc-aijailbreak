@@ -1,0 +1,31 @@
+@startuml
+hide footbox
+autonumber
+participant "Host controller" as Controller
+participant "Kubernetes" as Cluster
+participant "Game pod" as Game
+Controller -> Cluster : Read the current signal ConfigMap
+Cluster --> Controller : Last intensity and validity
+Controller -> Controller : Read simulator phase or signal file
+alt Signal missing or invalid
+  opt Status was valid
+    Controller -> Cluster : Mark invalid, keep last good intensity
+  end
+else Valid signal
+  opt Reading or validity changed
+    Controller -> Cluster : Update the signal ConfigMap
+  end
+  Controller -> Cluster : Read configured model from Deployment
+  Cluster --> Controller : Model setting
+  alt Configured model differs from desired tier
+    Controller -> Cluster : Set the model in the pod template
+    Cluster -> Game : Start replacement, wait for readiness
+  else Same model tier
+    Controller -> Controller : Leave game pods running
+  end
+end
+note over Cluster, Game
+  The mounted signal directory updates asynchronously.
+  Flask reads the intensity for metrics and chat accounting.
+end note
+@enduml

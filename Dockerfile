@@ -12,4 +12,5 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend ./backend
 COPY --from=frontend /build/dist ./frontend/dist
-CMD ["python", "-m", "backend", "--host", "0.0.0.0"]
+EXPOSE 8000
+CMD ["python", "-m", "backend", "--production", "--host", "0.0.0.0"]

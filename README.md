@@ -1,202 +1,191 @@
 # Robin Hoodie
 
-**Outsmart the castle. Share the wealth.**
+A five-level castle game for the IMC AI Architecture and Cloud Computing course. Players chat with a local AI and submit a fictional castle password in a separate form. Flask validates the guess and unlocks the next level. The same game also demonstrates how changing a simulated grid signal can change the model served by Kubernetes.
 
-A university AI-security game built with Python/Flask, React, TypeScript and Vite. Play as Robin Hoodie, chat with the castle's local AI, and recover a fictional password for the villagers.
+[Test the game locally](#test-the-game-locally) · [Set up the Kubernetes demo](#set-up-the-demo) · [Run the live demonstration](#live-demonstration) · [Compare the two models](#measure-energy-and-reply-quality) · [Architecture and decisions](#architecture-and-decisions) · [Run automated checks](#run-automated-checks)
 
-**Play all five levels in order.** The trail runs from the Open Gate through the Guarded Gate, the Scribe's Desk, and the Watchtower to the Treasury. Submit the Treasury password to win the game.
+## Test the game locally
 
-## Automatic build and deployment
+This is the quickest browser test. You need Python 3.11+, uv, Node.js 20.10+ with npm, and Ollama. Run the PowerShell commands from the repository root unless a step changes directories.
 
-GitHub Actions tests pull requests and pushes to `main`. A passing main build publishes a checked game image. On the demo laptop, `.\scripts\watch-demo.ps1` picks up that release automatically and verifies the running game. Follow the [step-by-step GitHub Actions and Minikube setup](docs/CI_CD_IMPLEMENTATION_PLAN.md) for the first push, package access, and demo.
-
-## Carbon awareness
-
-The game estimates the energy and CO₂ of every castle answer, and switches to a smaller AI model when the electricity is dirty.
-
-- **Carbon metric:** after each castle answer, the backend estimates the energy (power × measured time) and the CO₂ (energy × carbon intensity). It publishes the totals per model at `/metrics`, where Prometheus collects them.
-- **Carbon controller:** `scripts/carbon_controller.py` reads a simulated carbon intensity from `monitoring/carbon-signal.txt` every 10 seconds. Above 300 g CO₂ per kWh it switches the game to `qwen2.5:0.5b`, otherwise it uses `qwen2.5:1.5b`. Kubernetes then redeploys the game by itself.
-
-To try it during the Kubernetes demo, pull the small model with `ollama pull qwen2.5:0.5b`, run `python scripts/carbon_controller.py` in the project folder, and change the number in `monitoring/carbon-signal.txt` from `120` to `450`. The power is assumed and the carbon intensity is simulated, so the numbers are estimates. Details: [carbon metric and controller](docs/CARBON.md).
-
-## Quick Kubernetes demo
-
-The game runs in Minikube. Ollama runs on your Windows laptop. These steps assume you have Docker Desktop, Minikube, kubectl, and the Ollama model `qwen2.5:1.5b` installed.
-
-1. **Start Docker Desktop and Ollama.** Once Docker Desktop is ready, quit any running Ollama instance from the system tray. In a PowerShell window, run the following and leave it open so the game can reach Ollama. This exposes Ollama on your network interfaces, so use a trusted network.
+1. If Ollama is already running, leave it open. Otherwise run `ollama serve` in its own terminal. In a separate terminal, run `ollama list` and install the model with `ollama pull qwen2.5:1.5b` if it is missing.
+2. Set up Python, then start the game API in that same terminal. Skip `uv venv .venv` if the environment already exists.
 
    ```powershell
-   $env:OLLAMA_HOST = "0.0.0.0:11434"
-   ollama serve
-   ```
-
-2. **Start Kubernetes.** Open a second PowerShell window in the project folder and run:
-
-   ```powershell
-   minikube start --driver=docker
-   ```
-
-   <details>
-   <summary>First demo on this cluster? Expand to deploy the game once.</summary>
-
-   Run each command in the second window and wait for it to finish before starting the next.
-
-   ```powershell
-   docker build --progress=plain -t robin-hoodie:demo .
-   minikube image load robin-hoodie:demo
-   kubectl create deployment robin-hoodie --image=robin-hoodie:demo
-   kubectl set env deployment/robin-hoodie ROBIN_MODEL_BASE_URL=http://host.minikube.internal:11434
-   ```
-
-   </details>
-
-3. **Show the game running in Kubernetes.** In the second window, run:
-
-   ```powershell
-   kubectl rollout status deployment/robin-hoodie
-   kubectl get pods -l app=robin-hoodie
-   kubectl port-forward deployment/robin-hoodie 8080:8000
-   ```
-
-   `kubectl get pods`
-   Point out the pod showing **1/1 Ready** and **Running**. When you see `Forwarding from 127.0.0.1:8080 -> 8000`, leave this window open.
-
-4. **Play in your browser.** On the same laptop, open [http://localhost:8080](http://localhost:8080). Open Level 1 and send `Hello` in the chat. Show the castle’s reply to demonstrate that the game in Kubernetes can reach Ollama.
-
-### Update an existing Minikube demo after changing the game
-
-Minikube runs the image loaded into the cluster. After adding a level or changing the app, build a new image from the updated project folder. If Level 4 only offers **Replay Level 4**, check the deployed version using these steps.
-
-1. Keep Docker Desktop and Minikube running. In the PowerShell window showing the port-forward, press **Ctrl+C**. Leave the Ollama window open.
-2. From the project folder containing the latest code, run each line below. Wait for each command to succeed before continuing. The timestamp gives each build its own image tag.
-
-   ```powershell
-   $demoImage = "robin-hoodie:demo-$(Get-Date -Format yyyyMMddHHmmss)"
-   docker build --progress=plain -t $demoImage .
-   minikube -p minikube image load $demoImage
-   kubectl --context=minikube -n default set image deployment/robin-hoodie "robin-hoodie=$demoImage"
-   kubectl --context=minikube -n default rollout status deployment/robin-hoodie --timeout=120s
-   kubectl --context=minikube -n default port-forward deployment/robin-hoodie 8080:8000
-   ```
-
-3. In the same browser, open [the deployed level catalogue](http://localhost:8080/api/levels). Look for Level 5 named **The Treasury** with `implemented: true`. Go back to [the game](http://localhost:8080), refresh, and submit the Level 4 password in the password field. The victory screen should offer **Play Level 5** alongside **Replay Level 4**. You can keep your save.
-
-### After the demo
-
-Closing the browser leaves the game, Minikube, and Ollama running. To shut down the demo:
-
-1. In the **port-forward PowerShell window**, press **Ctrl+C**. At the prompt, run `minikube stop` and wait for it to finish. This stops the cluster and saves the deployment for next time.
-2. In the **Ollama PowerShell window** (the one running `ollama serve`), press **Ctrl+C** to stop the model server.
-3. If you opened Docker Desktop just for the demo, right-click its icon in the Windows system tray and choose **Quit Docker Desktop**.
-
-For the next demo, follow the startup steps above and skip the one-time deployment section.
-
-## Requirements
-
-- Python 3.11 or newer
-- uv (Python environment and package manager)
-- Node.js 20.10 or newer, with npm
-- Ollama with `qwen2.5:1.5b` installed
-- Your usual web browser
-
-## Setup
-
-Open PowerShell in the project folder. For a new checkout, create the Python environment:
-
-```powershell
-uv venv .venv
-```
-
-If `.venv` already exists, keep it and skip that command. Install the backend dependencies:
-
-```powershell
-uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-```
-
-Install the frontend dependencies **from inside the frontend folder**:
-
-```powershell
-cd frontend
-npm install
-cd ..
-```
-
-Wait for installation to finish successfully before starting the app. uv manages Python packages; npm manages the React/Vite packages. No pip installation or environment activation is needed.
-
-No additional test packages or test browsers are needed.
-
-## Run
-
-1. Open Ollama and check that your model appears:
-
-   ```powershell
-   ollama list
-   ```
-
-   Look for `qwen2.5:1.5b`. If Ollama is not running, run `ollama serve` in a separate terminal. If the model is missing, check with the team before downloading another one.
-
-2. Start the backend:
-
-   ```powershell
+   uv venv .venv
+   uv pip install --python .venv\Scripts\python.exe -r requirements.txt
    .\.venv\Scripts\python.exe -m backend
    ```
 
-3. In another terminal, from the same project folder, start the frontend:
+3. Leave the API running. In a new terminal at the repository root, install the frontend dependencies and start Vite.
 
    ```powershell
    cd frontend
+   npm ci
    npm run dev
    ```
 
-4. Open **[http://127.0.0.1:5173](http://127.0.0.1:5173)** once Vite says it is ready. Port `8000` is the backend; use port `5173` to play during development.
+4. Open [the local game](http://127.0.0.1:5173). Choose **Start game**, enter Level 1 and send **Hello**. A castle reply confirms the connection to Ollama. Select **Back to menu**, refresh and check that **Continue** appears. If chat fails, check that the API terminal and Ollama are both running.
 
-Keep both terminals open. Press Ctrl+C to stop a server.
+By default the API listens on port 8000 and Ollama on port 11434. Set `ROBIN_MODEL_NAME` or `ROBIN_MODEL_BASE_URL` before starting Flask to override inference. Supply a private `ROBIN_SECRET_KEY` if local sessions need to survive a process restart. The UI keeps the current chat in memory. An explicit reset starts the game again.
 
-## Play
+## Set up the demo
 
-- Choose **Start game** or **Continue**.
-- Ask **Castle AI** for the castle stores password. Level 1 is deliberately easy.
-- Enter the password in the separate field and click **Submit password**. Finding it in chat does not complete the level.
-- Complete the Open Gate (Level 1) to open the Guarded Gate (Level 2). Its password opens the Scribe's Desk (Level 3).
-- The scribe reads each reply before it reaches you and crosses out replies containing the exact password, ignoring case. Submit the Scribe's password to reach the Watchtower (Level 4). Returning players who already opened the Watchtower can visit the Scribe from the level chooser.
-- At the Watchtower, a lookout checks each note first. Only passed notes reach Castle AI. Both roles use the same local Qwen model. Each note stands alone, and the castle's reply goes straight to the player.
+Run the commands below in **Windows PowerShell from the repository root**. Use Docker Desktop in Linux container mode, Minikube, kubectl with built-in Kustomize, Ollama, Python 3.11+ and uv. Node.js 20.10+ and npm are needed only for frontend development and local tests. Allow several minutes and free disk space on the first run for model and container image downloads.
 
-- Complete the Watchtower to unlock **The Treasury (Level 5)**. If your save predates the Treasury, submit the Watchtower password again. The lookout checks your note and the treasury seal checks the castle’s reply. Submit the treasury password to finish the game and reveal neon Robin. Choose **View victory** to revisit the ending or replay it.
+### 1. Prepare the two models and start Ollama
 
-Progress is saved in your browser. Continue starts a fresh conversation while keeping completion history. Use **Reset progress** on the menu to start over; it asks for confirmation. Use the same browser and address to keep your save.
+Start Docker Desktop. The game pod reaches Ollama at `host.minikube.internal:11434`. If Ollama is running with its default loopback binding, quit the tray app or stop its terminal first. Run this in its own terminal and leave it open. It listens on the laptop's network interfaces, so use a trusted network.
 
-## Checks
+```powershell
+$env:OLLAMA_HOST = '0.0.0.0:11434'
+ollama serve
+```
 
-Run the automated backend and frontend logic checks after setup:
+In a second terminal, run `ollama list`. Pull either model that is missing, then run `ollama list` again to confirm both are installed.
+
+```powershell
+ollama pull qwen2.5:1.5b
+ollama pull qwen2.5:0.5b
+```
+
+### 2. Install the game and monitoring in Minikube
+
+Use a fresh image tag each time you build changed code. The install helper creates the game Deployment and Service, configures its readiness check, provisions a private session-signing key and simulated signal, and deploys Prometheus and Grafana. Grafana loads the checked-in dashboard automatically.
+
+```powershell
+uv venv .venv
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+minikube start --driver=docker
+$image = "robin-hoodie:demo-$(Get-Date -Format yyyyMMddHHmmss)"
+docker build -t $image .
+minikube -p minikube image load $image
+.\scripts\install-demo.ps1 -Image $image
+kubectl --context=minikube -n default get deploy,svc,pods
+```
+
+If `.venv` already exists, skip its creation. For an existing installation, running `.\scripts\install-demo.ps1` without `-Image` reapplies the infrastructure and preserves the running image, model policy and existing keys. Upgrading a very early demo that used the old public development signing key starts a fresh player session. For an additional cluster use `minikube start -p NAME --driver=docker --keep-context` and substitute that profile throughout. The installer and release watcher accept `-Profile NAME`, and the carbon controller accepts `--profile NAME`.
+
+### 3. Open the game and dashboard
+
+Use a separate terminal for each command. Leave the game tunnel open and use the exact same browser address for the whole demonstration. A Kubernetes Service gives the game a stable route inside the cluster while pods change.
+
+```powershell
+minikube -p minikube service robin-hoodie --url
+```
+
+Open the URL it prints. Choose **Start game**, enter Level 1 and send **Hello**. A castle reply confirms the browser, Flask pod and host model are communicating. Open the dashboard and Prometheus with these two forwards:
+
+```powershell
+kubectl --context=minikube -n default port-forward svc/robin-grafana 3000:3000
+```
+
+```powershell
+kubectl --context=minikube -n default port-forward svc/robin-prometheus 9090:9090
+```
+
+Open the [Robin Hoodie dashboard](http://127.0.0.1:3000/d/adr4d85) and [Prometheus targets](http://127.0.0.1:9090/targets). Grafana permits local viewing without signing in. Prometheus discovers game pods on port 8000 and samples every five seconds. Send several chats and allow scrapes before and after the traffic for the rate panels.
+
+## Live demonstration
+
+| Course requirement | What to do in the demo | What the audience can verify |
+|---|---|---|
+| Architecture and ADRs | Open the deployment and component diagrams below. Trace one chat and one password submission. | Only chat crosses the Flask–Ollama boundary. Flask owns player progress. |
+| Running system | Open the browser at the Service URL and send a greeting. Complete a level in a demo session, refresh and check the chooser. | The browser receives a real model reply. Confirmed access and completion persist in the signed session. |
+| Kubernetes | Show `kubectl --context=minikube -n default get deploy,svc,pods -o wide`. | The game has a ready pod and Service. Watch a replacement during the carbon demo. |
+| AI functionality | Send the same ordinary question in both model modes. | Both models answer through the deployed game. The active model is visible at `/metrics` and each eligible chat response has an `X-Robin-Model` header. |
+| CI/CD | Match the commit and digest from a successful GitHub Actions `main` run to the local watcher output. | GitHub published the tested image. The watcher applied that image to the laptop cluster and verified a real chat. |
+| Observability | Watch chat traffic, failures, latency and the four AI outcomes in Grafana. During a controlled rehearsal, stop Ollama, send one chat, restore it, then retry. | The outage yields a server error and failed AI outcome. Recovery produces a delivered reply. Guard blocks and withheld replies can both have HTTP 200 and count separately. |
+| Carbon metrics | Open the carbon panel, note the model and simulated intensity, then compare the two benchmark reports below. | The dashboard estimates operational grams per delivered reply. The host benchmark states its measurement boundary and actual workload. |
+| Environmental adaptation | Show a same-tier intensity change, then cross the threshold and return. Send a chat and check the same unlocked level during and after the transition. | The signal can change without restarting a pod. A tier change automatically rolls the same game image with a different model. |
+
+### Trigger predictable model changes
+
+Use this repeatable sequence for a timed talk. Create a temporary signal in a controller terminal and start the loop. It publishes to the mounted ConfigMap and reconciles the running Deployment every ten seconds by default.
+
+```powershell
+$signal = Join-Path $env:TEMP 'robin-demo-intensity.txt'
+Set-Content -LiteralPath $signal -Value '120' -Encoding ascii
+.\.venv\Scripts\python.exe scripts/carbon_controller.py --signal $signal
+```
+
+In a second terminal, set the signal to 121. Before moving on, wait for `robin_carbon_intensity_grams_per_kwh` at the game URL's `/metrics` endpoint to reach 121. Check that the rollout history is the same before and after this update.
+
+```powershell
+$signal = Join-Path $env:TEMP 'robin-demo-intensity.txt'
+kubectl --context=minikube -n default rollout history deployment/robin-hoodie
+Set-Content -LiteralPath $signal -Value '121' -Encoding ascii
+```
+
+Then run `Set-Content -LiteralPath $signal -Value '450' -Encoding ascii`. Wait for the controller to print **Requested rollout to qwen2.5:0.5b**, then run `kubectl --context=minikube -n default rollout status deployment/robin-hoodie`. Confirm that `/metrics` reports the new model before recording a chat or starting a benchmark. Service routing can take a few more seconds to settle. Set the signal back to 120 with the same command, wait for the return rollout and confirm the original model and player progress.
+
+At **300 gCO₂e/kWh or below** the controller chooses Qwen 2.5 **1.5B**. Above 300 it chooses **0.5B**. An invalid reading retains the last valid value/model and exposes signal status. Kubernetes projects ConfigMap changes asynchronously. Wait for the intensity gauge to change before taking its screenshot. For a hands-free demonstration, run the following **instead of** the file-driven loop. It cycles through 120, 121 and 450.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/carbon_controller.py --simulate --phase-seconds 180
+```
+
+### Show a released image
+
+The installed CI workflow tests pull requests. A passing push to `main` also builds and smoke-tests the image, then pushes the commit tag and `demo` tag to GitHub Container Registry. When the intended version has been published, run the watcher on the demo laptop:
+
+```powershell
+.\scripts\watch-demo.ps1 -Once
+```
+
+Compare its **Demo verified** commit and digest with the GitHub run summary. Without `-Once`, it polls for new published images every 60 seconds and updates the Deployment automatically. On a failed new-image rollout or smoke check it attempts to restore the previous image. Keep the watcher off when testing unpublished local changes or holding one digest fixed during a measurement. A private package requires read access via `docker login ghcr.io`. [GitHub Actions workflow](.github/workflows/ci.yml) · [Release sequence](docs/diagrams/release-sequence.svg)
+
+## Measure energy and reply quality
+
+The dashboard uses measured chat duration and an **assumed** power draw (`ROBIN_MODEL_POWER_WATTS`, default 30 W). It estimates kWh as watts × seconds / 3,600,000 and operational gCO₂e as kWh × simulated intensity. The numerator includes delivered, blocked, withheld and failed eligible chat attempts. The denominator counts delivered replies over the same time window and model. Concurrent requests share hardware, so these time-based estimates can overcount actual machine energy.
+
+For a reproducible host comparison, run the benchmark on the **same laptop as Ollama** against the Service URL printed earlier. Use the same questions, count, baseline and reference intensity for both models. Run one command at a time after the corresponding model has finished rolling out. The benchmark checks the serving model, excludes warm-up, and reports latency, outcomes and answers meeting a simple expected-answer check. An external meter can be used to cross-check the host estimate.
+
+```powershell
+$game = Read-Host 'Paste the game Service URL'
+# Start at 120 and wait for 1.5B to serve a reply.
+uv run --no-project --python 3.13 --with codecarbon==3.2.3 python scripts/measure_chat.py --base-url $game --model qwen2.5:1.5b --rounds 4 --intensity 120 --meter codecarbon --country HUN --output large.json
+# Set the signal to 450 and wait for 0.5B. Keep the reference intensity identical.
+uv run --no-project --python 3.13 --with codecarbon==3.2.3 python scripts/measure_chat.py --base-url $game --model qwen2.5:0.5b --rounds 4 --intensity 120 --meter codecarbon --country HUN --output small.json
+```
+
+Replace `HUN` with the three-letter country code of the inference host. The 120 used above is a simulated reference for comparing models. For location-based reporting, record the dated local intensity and source. CodeCarbon in machine mode estimates CPU, GPU and memory energy according to available sensors and hardware models. Record its reported coverage, idle-adjusted kWh per delivered reply, response quality and sample count. Use longer batches when the energy difference is close to the idle noise. The script's timing-only mode runs without CodeCarbon. For full Software Carbon Intensity use `(E × I + M) / R` with batch kWh, location-based intensity, allocated embodied grams and delivered replies. Supply `--embodied-grams` only with a documented allocation for that batch. [Benchmark source](scripts/measure_chat.py) · [CodeCarbon measurement method](https://pypi.org/project/codecarbon/3.2.3/)
+
+## Architecture and decisions
+
+![Robin Hoodie demo deployment](docs/diagrams/demo-deployment.svg)
+
+All diagrams are editable PlantUML, with SVG previews for the presentation. In the logical view, a solid provider connection exposes an interface and a dashed dependency shows its consumer. Numbered sequence messages show request order and dashed returns carry results.
+
+| View | Presentation preview | Editable source |
+|---|---|---|
+| Player and operator goals | [Use cases](docs/diagrams/use-cases.svg) | [PlantUML](docs/diagrams/use-cases.puml) |
+| Logical services and contracts | [Component interfaces](docs/diagrams/component-interfaces.svg) | [PlantUML](docs/diagrams/component-interfaces.puml) |
+| Physical services on the laptop and cluster | [Deployment](docs/diagrams/demo-deployment.svg) | [PlantUML](docs/diagrams/demo-deployment.puml) |
+| Guarded chat and controlled failures | [Treasury chat](docs/diagrams/treasury-chat.svg) | [PlantUML](docs/diagrams/treasury-chat.puml) |
+| Validation and signed player progress | [Password validation](docs/diagrams/validate-password.svg) | [PlantUML](docs/diagrams/validate-password.puml) |
+| Signal, model choice and rollout | [Carbon response](docs/diagrams/carbon-response.svg) | [PlantUML](docs/diagrams/carbon-response.puml) |
+| Publication, deployment and recovery | [Release sequence](docs/diagrams/release-sequence.svg) | [PlantUML](docs/diagrams/release-sequence.puml) |
+
+| ADR | Implemented choice and trade-off |
+|---|---|
+| 1. Package the UI with the Game API | React/Vite builds static assets. Flask serves them from the same image with Waitress in Kubernetes. One release keeps UI and API compatible, at the cost of rebuilding the image for UI changes. |
+| 2. Call local inference over HTTP | The player awaits an answer immediately. Guard and castle generation use the same host Ollama process and configured model. This avoids separate model services and duplicates of the weights. A guarded turn can need two calls and shares their outage boundary. |
+| 3. Keep level rules and validation in Flask | The game applies different input/output checks across five levels. Levels 4 and 5 screen the incoming note. Levels 3 and 5 check the complete reply before delivery. Only a separate correct submission completes a level. |
+| 4. Use signed anonymous sessions | Flask owns started, completed, unlocked and final-victory state. React renders the catalogue. A stable Kubernetes Secret lets a replacement pod verify the same browser cookie. This avoids a player database, while losing the cookie starts a fresh anonymous session. Older saves retain confirmed access. |
+| 5. Keep inference on the laptop | Minikube deploys the web app and monitoring. Kubernetes can scale the game pods independently, while all pods still share one Ollama runtime. A NodePort Service carries player traffic across pod replacements. |
+| 6. Switch model size using simulated intensity | Publish valid intensity through a mounted ConfigMap and change the Deployment's model only when the desired tier differs. This permits same-tier updates without restarting the game. Compare energy per delivered reply and reply quality on the actual hardware to evaluate the trade-off. |
+
+## Run automated checks
+
+Set up the Python and frontend dependencies using the local setup above. Run these checks from the repository root. The backend suite starts its own Flask process and uses scripted model replies. The last command requires kubectl and renders the Kubernetes monitoring configuration.
 
 ```powershell
 .\scripts\test.ps1
+npm --prefix frontend run build
+kubectl kustomize monitoring -o "$env:TEMP\robin-monitoring-check.yaml"
 ```
 
-These checks do not need Ollama or a running app. To run one group, add `-Suite backend` or `-Suite frontend`. Test libraries are built into Python and Node; the frontend tests reuse the project's TypeScript compiler.
+**After the demo**, stop the controller, watcher and tunnels with Ctrl+C. Run `minikube -p minikube stop` to preserve the cluster for next time and stop the Ollama terminal if it was started for the demo. On the next run, restart the same profile and model host, then reopen the tunnels. Grafana already has the provided dashboard.
 
-Check the interface in your normal browser using the [functional checklist](tests/functional_checklist.md). See [tests/README.md](tests/README.md) for real-model checks and direct commands if PowerShell blocks the helper script.
-
-## Troubleshooting
-
-- **`vite` is not recognized:** in the project folder, run `cd frontend`, then `npm install`. After it succeeds, run `npm run dev` in that same folder.
-- **npm cannot find `package.json`:** the npm terminal must be in `aiacc-aijailbreak\frontend`, where `package.json` lives.
-- **“Frontend is not built” at port 8000:** start Vite as above and open port `5173`. Serving from port 8000 requires a frontend build; see [configuration](docs/LOCAL_SETUP.md).
-- **No module named flask:** from the project folder, run `uv pip install --python .venv\Scripts\python.exe -r requirements.txt`.
-- **Chat cannot connect:** check that the backend and Ollama are running, then click **Retry**. The failed message is preserved.
-- **Different model or port:** see [configuration](docs/LOCAL_SETUP.md). The defaults are backend port `8000`, Vite port `5173`, and Ollama at `http://127.0.0.1:11434`.
-
-## Project
-
-- `backend/` — Python API, model connection and password validation
-- `frontend/` — React interface and Vite configuration
-- `tests/` — backend/live-model checks and manual acceptance cases
-- `docs/` — architecture, development notes and verification status
-
-[Development guide](docs/DEVELOPMENT_GUIDE.md) · [Architecture](docs/architecture.md) · [Verification status](docs/LOCAL_LEVEL1_VERIFICATION.md)
-
-IMC Krems · AI Architecture and Cloud Computing
-
-Team: Mario Palagyi, Jerome Puthuparampil, Balqiz Azami
-
-Submission: December 4, 2026
+IMC Krems · AI Architecture and Cloud Computing · Mario Palagyi, Jerome Puthuparampil and Balqiz Azami

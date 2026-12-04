@@ -1,0 +1,28 @@
+@startuml
+autonumber
+participant "Browser UI" as UI
+participant "Game API" as Game
+participant "Ollama" as Model
+UI -> Game : Submit the current Treasury note
+Game -> Game : Check session access and message shape
+Game -> Model : Classify the note in the guard role
+Model --> Game : Verdict or service failure
+alt Verdict is BLOCK
+  Game --> UI : Block notice
+else Invalid verdict or guard failure
+  Game --> UI : Retryable error
+else Verdict is PASS
+  Game -> Model : Generate a castle reply to this note
+  Model --> Game : Complete reply or service failure
+  alt Generation failed
+    Game --> UI : Retryable error
+  else Reply received
+    Game -> Game : Apply the Treasury filter to the full reply
+    alt Filter withholds the reply
+      Game --> UI : Withheld notice
+    else Filter allows the reply
+      Game --> UI : Castle reply
+    end
+  end
+end
+@enduml
