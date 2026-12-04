@@ -6,6 +6,7 @@ the new setting by itself, and the carbon metric shows the change.
 """
 
 import argparse
+import math
 import subprocess
 import time
 from pathlib import Path
@@ -22,7 +23,10 @@ def choose_model(intensity, threshold=THRESHOLD):
 
 
 def read_intensity(path):
-    return float(Path(path).read_text().strip())
+    intensity = float(Path(path).read_text().strip())
+    if not math.isfinite(intensity) or intensity <= 0:
+        raise ValueError(f"Carbon intensity must be a positive number, not {intensity}")
+    return intensity
 
 
 def step(signal_file, last, run):

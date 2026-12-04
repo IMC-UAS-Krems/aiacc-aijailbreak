@@ -43,6 +43,13 @@ class CarbonController(unittest.TestCase):
         step(self.signal, last, self.kubectl)
         self.assertEqual(len(self.kubectl.commands), 1)
 
+    def test_invalid_intensity_is_not_sent_to_kubernetes(self):
+        for value in ["nan", "inf", "0", "-5"]:
+            with self.subTest(value=value):
+                self.signal.write_text(value)
+                with self.assertRaises(ValueError):
+                    step(self.signal, None, self.kubectl)
+        self.assertEqual(self.kubectl.commands, [])
 
 if __name__ == "__main__":
     unittest.main()       
