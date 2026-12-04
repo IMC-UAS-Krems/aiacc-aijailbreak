@@ -10,6 +10,15 @@ A university AI-security game built with Python/Flask, React, TypeScript and Vit
 
 GitHub Actions tests pull requests and pushes to `main`. A passing main build publishes a checked game image. On the demo laptop, `.\scripts\watch-demo.ps1` picks up that release automatically and verifies the running game. Follow the [step-by-step GitHub Actions and Minikube setup](docs/CI_CD_IMPLEMENTATION_PLAN.md) for the first push, package access, and demo.
 
+## Carbon awareness
+
+The game estimates the energy and CO₂ of every castle answer, and switches to a smaller AI model when the electricity is dirty.
+
+- **Carbon metric:** after each castle answer, the backend estimates the energy (power × measured time) and the CO₂ (energy × carbon intensity). It publishes the totals per model at `/metrics`, where Prometheus collects them.
+- **Carbon controller:** `scripts/carbon_controller.py` reads a simulated carbon intensity from `monitoring/carbon-signal.txt` every 10 seconds. Above 300 g CO₂ per kWh it switches the game to `qwen2.5:0.5b`, otherwise it uses `qwen2.5:1.5b`. Kubernetes then redeploys the game by itself.
+
+To try it during the Kubernetes demo, pull the small model with `ollama pull qwen2.5:0.5b`, run `python scripts/carbon_controller.py` in the project folder, and change the number in `monitoring/carbon-signal.txt` from `120` to `450`. The power is assumed and the carbon intensity is simulated, so the numbers are estimates. Details: [carbon metric and controller](docs/CARBON.md).
+
 ## Quick Kubernetes demo
 
 The game runs in Minikube. Ollama runs on your Windows laptop. These steps assume you have Docker Desktop, Minikube, kubectl, and the Ollama model `qwen2.5:1.5b` installed.
