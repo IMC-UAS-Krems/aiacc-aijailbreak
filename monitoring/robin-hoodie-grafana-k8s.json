@@ -116,7 +116,7 @@
           "refId": "A"
         }
       ],
-      "title": "Successful Chat Requests",
+      "title": "HTTP 200 Chat Responses",
       "type": "stat"
     },
     {
