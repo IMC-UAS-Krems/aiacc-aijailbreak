@@ -71,7 +71,7 @@ There is no leaderboard, live attack feed, event broker, achievement system, or 
 | Game details | Password generation, chat history, timer rules, and level reset behavior: to be decided. |
 | Deployment | Local Kubernetes demo planned; cloud provider and deployment tools still open. |
 
-CI/CD, monitoring, and carbon behavior remain part of the overall course project. Their detailed setup will be developed later.
+CI/CD, monitoring, and carbon behavior are now implemented. See [CI/CD](CI_CD_IMPLEMENTATION_PLAN.md), [monitoring](MONITORING.md), and [carbon metric and controller](CARBON.md).
 
 ## 2 Architecturally significant use cases
 
@@ -83,7 +83,7 @@ These use cases matter because they determine how the services communicate and w
 | UC2 | Validate a password | Compare the submitted password on the server, save success, and unlock the next level. | Keeps completion and progress under backend control. |
 | UC3 | Handle a guard failure | Stop the request and show an error if the required guard fails. | Prevents a service failure from bypassing a level's defense. |
 | UC4 | Handle model unavailability | Try an approved fallback model or return an error. | Requires a clear fallback path that preserves the level rules. |
-| UC5 | Adapt to carbon intensity | Delay an optional background evaluation when intensity is high. | Adds carbon-aware behavior without changing an active game. |
+| UC5 | Adapt to carbon intensity | Switch the castle to a smaller model when carbon intensity is high, and back when it is low. | Changes the deployment at runtime through Kubernetes, and needs carbon metrics to prove the effect. |
 
 UC1 and UC2 require an identified player session and an available level. UC3 and UC4 are alternative paths during UC1. UC5 runs independently of player requests.
 
@@ -130,8 +130,7 @@ rectangle "Application services" as Services {
 rectangle "Game API\nPython" as API
 rectangle "Guard service" as Guard
 rectangle "LLM service" as LLM
-rectangle "Carbon service" as Carbon
-rectangle "Optional evaluation job" as Job
+rectangle "Carbon controller" as Controller
 }
 database "Postgres" as DB
 rectangle "Primary / fallback model\nLocal or hosted" as Models
@@ -144,18 +143,16 @@ API --> Guard : levels 4 and 5 only
 API --> LLM : generation request
 API --> DB : attempts and progress
 LLM --> Models : inference
-Carbon --> Source : read intensity
-Job --> Carbon : check before running
+Controller --> Source : read intensity
+Controller --> API : switch model (kubectl set env)
 API ..> Monitor : telemetry
 Guard ..> Monitor : telemetry
 LLM ..> Monitor : telemetry
-Carbon ..> Monitor : telemetry
-Job ..> Monitor : job status
 API .. Internal
 @enduml
 ```
 
-The application services will run in containers on Kubernetes. The optional evaluation can be a scheduled job rather than a permanent service. Model hosting and the monitoring tools are still to be selected; Prometheus and Grafana are candidates.
+The application services will run in containers on Kubernetes. The carbon controller runs next to the cluster and switches the game's model through Kubernetes.The model runs in Ollama on the host, and monitoring uses Prometheus and Grafana.
 
 ### 3.3 Sequence model for submitting a prompt
 
@@ -258,29 +255,34 @@ We will test the fallback because it may change difficulty. A safety refusal is 
 
 ### 3.6 Sequence model for carbon-aware behavior
 
-Our proposed first action is to delay optional background evaluations when carbon intensity is high. Gameplay and required CI checks are not delayed.
+When the carbon intensity is high, the carbon controller switches the castle to a smaller model. Kubernetes redeploys the game with a rolling update, so the game keeps running.
 
 ```plantuml
 @startuml
-    participant "Optional evaluation job" as Job
-    participant "Carbon service" as Carbon
-    participant "Intensity source" as Source
-    participant "Monitoring" as Monitor
-    Carbon->Source: Request carbon intensity
-    Source-->Carbon: Reading or error
-    Job->Carbon: Read intensity and freshness
-    Carbon-->Job: Value and status
-    alt Fresh reading is high and delay limit not reached
-      Job->Job: Delay evaluation and check again later
-      Job->Monitor: Record deferral
-    else Reading is low, unavailable, or maximum delay reached
-      Job->Job: Run evaluation
-      Job->Monitor: Record execution and available energy estimate
-    end
+autonumber
+participant "Carbon controller" as Ctl
+participant "Carbon signal\n(simulated file)" as Signal
+participant "Kubernetes\n(Minikube)" as K8s
+participant "Game pod" as Game
+participant "Prometheus" as Prom
+loop every 10 seconds
+  Ctl -> Signal: read carbon intensity
+  Signal --> Ctl: intensity in g CO2 per kWh
+  Ctl -> Ctl: choose model (above 300: small)
+  alt model changed
+    Ctl -> K8s: set env ROBIN_MODEL_NAME and ROBIN_CARBON_INTENSITY
+    K8s -> Game: start a new pod with the new model
+    K8s -> K8s: stop the old pod when the new one is ready
+  else no change
+    Ctl -> Ctl: do nothing
+  end
+end
+Prom -> Game: read /metrics every 5 seconds
+Game --> Prom: energy and CO2 per model
 @enduml
 ```
 
-Thresholds and maximum delay remain open. Simulated readings must be labelled. Carbon figures are estimates; local measurements do not directly measure the energy used by a hosted model.
+The threshold of 300 g CO2 per kWh is a demo value between clean (120) and dirty (450). The carbon intensity is simulated and the energy is an estimate (power × measured time). See [CARBON.md](CARBON.md).
 
 ## 4 Architecture decisions
 
@@ -326,12 +328,12 @@ These are short first-iteration decision records. “Accepted” records agreed 
 - **Alternatives considered:** Running processes directly or using only Docker Compose.
 - **Consequences:** This supports the course goals but adds setup work. Detailed CI/CD and deployment choices belong in the next iteration.
 
-### ADR 6 Carbon-aware background work
+### ADR 6 Carbon-aware model switching
 
-- **Status:** Proposed.
-- **Context:** We need a visible carbon-aware action without disrupting the game or changing its difficulty mid-session.
-- **Decision:** Delay optional evaluations during high carbon intensity, with a maximum delay and a normal schedule when readings are unavailable.
-- **Alternatives considered:** Switching to smaller models during gameplay or only displaying a carbon indicator.
-- **Consequences:** The action is simple to demonstrate. We still need an estimation method, thresholds, and a clear distinction between live and simulated data.
+- **Status:** Accepted and implemented.
+- **Context:** The system must change its behavior based on a simulated carbon signal and prove it with metrics. Delaying optional background work was not enough (Checkpoint 1 feedback).
+- **Decision:** A carbon controller reads the carbon intensity every 10 seconds. Above 300 g CO2 per kWh it switches the castle from `qwen2.5:1.5b` to `qwen2.5:0.5b` with `kubectl set env`, and Kubernetes redeploys the game. The backend estimates energy (power × time) and CO2 per model at `/metrics`.
+- **Alternatives considered:** Delaying background evaluations (too weak); only showing a carbon indicator (no behavior change); CodeCarbon inside the container (cannot see the model running in Ollama outside it); scaling replicas (only one pod on the demo laptop).
+- **Consequences:** Less energy per answer when electricity is dirty, and the game keeps running. The small model gives weaker answers, which can change the difficulty. The power is assumed and the signal is simulated, so the numbers are estimates.
 
 Further decisions about model selection, fallback, the cloud provider, identity, and monitoring will be recorded when the team selects them.
