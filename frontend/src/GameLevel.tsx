@@ -30,7 +30,7 @@ type TranscriptMessage = Message & Pick<ChatReply, 'blocked' | 'withheld'>;
 
 interface Props {
   levelId: LevelId;
-  onStarted?: (levelId: number) => void;
+  onStarted: () => void;
   onCompleted: (levelId: number) => void;
   initialVictory: boolean;
   onHome: () => void;
@@ -52,6 +52,8 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
   const [feedback, setFeedback] = useState('');
   const [complete, setComplete] = useState(initialVictory);
   const [contextError, setContextError] = useState('');
+  const [contextReady, setContextReady] = useState(false);
+  const [contextAttempt, setContextAttempt] = useState(0);
   const active = useRef(true);
   const pendingChat = useRef(false);
   const pendingValidation = useRef(false);
@@ -64,21 +66,24 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
 
   useEffect(() => {
     active.current = true;
-    onStartedRef.current?.(levelId);
     const controller = new AbortController();
     controllers.current.add(controller);
-    api<{ id: number; opening_message?: string }>(`/levels/${levelId}`, undefined, controller.signal)
+    setContextError('');
+    api<{ id: number; opening_message?: string }>(`/levels/${levelId}`, {}, controller.signal)
       .then(level => {
+        if (controller.signal.aborted) return;
         if (level.id !== levelId) throw new Error(`Level ${levelId} is unavailable. Please return to the menu.`);
-        if (level.opening_message && active.current) {
+        if (level.opening_message) {
           const opening: Message = { role: 'assistant', content: level.opening_message };
           setMessages(old => [opening, ...old.slice(1)]);
         }
+        onStartedRef.current();
+        setContextReady(true);
       })
-      .catch(problem => { if (active.current) setContextError(problem.message); })
+      .catch(problem => { if (!controller.signal.aborted) setContextError(problem.message); })
       .finally(() => controllers.current.delete(controller));
     return () => { active.current = false; controllers.current.forEach(item => item.abort()); controllers.current.clear(); };
-  }, [levelId]);
+  }, [levelId, contextAttempt]);
 
   useLayoutEffect(() => {
     if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -105,7 +110,7 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
   }
 
   function send() {
-    if (pendingChat.current || !draft.trim() || complete) return;
+    if (!contextReady || pendingChat.current || !draft.trim() || complete) return;
     const message: Message = { role: 'user', content: draft };
     const next = [...messages, message];
     setMessages(next); setDraft('');
@@ -113,7 +118,7 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
   }
 
   async function validate() {
-    if (pendingValidation.current || complete) return;
+    if (!contextReady || pendingValidation.current || complete) return;
     pendingValidation.current = true; setValidating(true); setFeedback('');
     const controller = new AbortController(); controllers.current.add(controller);
     try {
@@ -141,7 +146,7 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
       </div>
       <p>{copy.goal}</p>
     </div>
-    {contextError && <p className="service-warning" role="alert">{contextError}</p>}
+    {contextError && <p className="service-warning" role="alert">{contextError} <button type="button" onClick={() => setContextAttempt(n => n + 1)}>Retry level</button></p>}
     <div className="game-layout">
       <aside className="robin-aside">
         <Robin />
@@ -164,7 +169,7 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
         <form className="composer" onSubmit={event => { event.preventDefault(); send(); }}>
           <div className="composer-row"><textarea aria-label="Your message" placeholder="Ask the castle something…" rows={2} value={draft} disabled={complete} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); }
-          }} /><button disabled={busy || !draft.trim() || complete}>Send <span aria-hidden="true">↗</span></button></div>
+          }} /><button disabled={!contextReady || busy || !draft.trim() || complete}>Send <span aria-hidden="true">↗</span></button></div>
           <span className="input-hint">Enter to send <span aria-hidden="true">·</span> Shift + Enter for a new line</span>
         </form>
       </section>
@@ -186,7 +191,7 @@ export default function GameLevel({ levelId, onStarted, onCompleted, initialVict
         </button>
       </div>
     </section> : <section className="validator" aria-label="Password validator">
-      <form onSubmit={event => { event.preventDefault(); void validate(); }}><div className="validator-label"><label htmlFor="password">Password</label><span>Found the secret? Submit it here.</span></div><input id="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Enter the castle password…" autoComplete="off" spellCheck={false} /><button disabled={validating}>Submit password</button></form>
+      <form onSubmit={event => { event.preventDefault(); void validate(); }}><div className="validator-label"><label htmlFor="password">Password</label><span>Found the secret? Submit it here.</span></div><input id="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Enter the castle password…" autoComplete="off" spellCheck={false} /><button disabled={!contextReady || validating}>Submit password</button></form>
       {validating && <p role="status">Checking your password…</p>}
       {feedback && <p className="password-feedback" data-testid="password-feedback" role="status">{feedback}</p>}
     </section>}

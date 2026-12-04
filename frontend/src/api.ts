@@ -1,5 +1,5 @@
 export interface Message { role: 'user' | 'assistant'; content: string }
-export interface Level { id: number; name: string; implemented: boolean; available: boolean }
+export interface Level { id: number; name: string; implemented: boolean; available: boolean; completed: boolean }
 export interface ChatReply { reply: string; blocked?: boolean; withheld?: boolean }
 export interface ChatRequest { level_id: number; messages: Message[] }
 

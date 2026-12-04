@@ -60,8 +60,49 @@ class TreasuryRoutes(unittest.TestCase):
                 available = {level["id"] for level in catalogue["levels"] if level["available"]}
                 self.assertEqual(available, set(previously_open) | {3})
                 self.assertIs(catalogue["game_complete"], won)
+                expected_completed = {1, 2}
+                if 5 in previously_open:
+                    expected_completed.add(4)
+                if won:
+                    expected_completed.add(5)
+                self.assertEqual({level["id"] for level in catalogue["levels"] if level["completed"]},
+                                 expected_completed)
                 with self.client.session_transaction() as saved:
-                    self.assertEqual(saved["unlocked_levels"], sorted(available))
+                    self.assertEqual(saved["unlocked_levels"], previously_open)
+
+    def test_signed_session_controls_start_badges_access_and_reset(self):
+        def catalogue():
+            return self.client.get("/api/levels").json
+
+        self.assertFalse(catalogue()["started"])
+        self.assertFalse(self.client.get("/api/levels/1").json["completed"])
+        self.assertIsNone(self.client.get_cookie("session"))
+        self.assertEqual(self.client.post("/api/levels/3", json={}).status_code, 403)
+        self.assertFalse(catalogue()["started"])
+        self.assertEqual(self.client.post("/api/levels/1", json={}).status_code, 200)
+        self.assertTrue(catalogue()["started"])
+        self.validate(1, "wrong")
+        self.assertFalse(catalogue()["levels"][0]["completed"])
+        for _ in range(2):
+            self.validate(1, self.settings.get_password(1))
+            self.assertTrue(self.client.get("/api/levels/1").json["completed"])
+            self.assertFalse(self.client.get("/api/levels/2").json["completed"])
+        second_player = self.client.application.test_client()
+        self.assertFalse(second_player.get("/api/levels").json["started"])
+        self.client.post("/api/reset", json={})
+        self.assertFalse(catalogue()["started"])
+        self.assertFalse(any(level["completed"] for level in catalogue()["levels"]))
+        self.assertFalse(catalogue()["levels"][1]["available"])
+
+    def test_session_can_move_to_another_replica_with_same_signing_key(self):
+        with patch.dict("os.environ", {"ROBIN_SECRET_KEY": "replica-test-key"}):
+            primary = create_app(self.settings).test_client()
+            replica = create_app(self.settings).test_client()
+        primary.post("/api/validate", json={"level_id": 1, "password": self.settings.get_password(1)})
+        replica.set_cookie("session", primary.get_cookie("session").value)
+        snapshot = replica.get("/api/levels").json
+        self.assertTrue(snapshot["levels"][0]["completed"])
+        self.assertTrue(snapshot["levels"][1]["available"])
 
     def test_unlock_victory_repeat_and_reset(self):
         self.assertEqual(self.client.get("/api/levels/5").status_code, 403)
@@ -74,6 +115,7 @@ class TreasuryRoutes(unittest.TestCase):
             result = self.validate(5, f"  {SECRET.swapcase()} ").json
             self.assertEqual(result, dict(level_id=5, correct=True, completed=True, game_complete=True))
         self.assertTrue(self.client.get("/api/levels").json["game_complete"])
+        self.assertTrue(all(level["completed"] for level in self.client.get("/api/levels").json["levels"]))
         self.client.post("/api/reset", json={})
         self.assertFalse(self.client.get("/api/levels").json["game_complete"])
         self.assertEqual(self.client.get("/api/levels/5").status_code, 403)

@@ -36,10 +36,11 @@ LEVEL_ORDER = tuple(LEVELS)
 NEXT_LEVEL = dict(zip(LEVEL_ORDER, LEVEL_ORDER[1:]))
 
 
-def catalogue(unlocked=None):
+def catalogue(unlocked=None, completed=()):
     if unlocked is None:
         unlocked = {1}
     return [
-        {"id": number, "name": level.name, "implemented": True, "available": number in unlocked}
+        {"id": number, "name": level.name, "implemented": True,
+         "available": number in unlocked, "completed": number in completed}
         for number, level in LEVELS.items()
     ]
