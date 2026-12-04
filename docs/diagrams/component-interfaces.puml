@@ -1,0 +1,21 @@
+@startuml
+left to right direction
+skinparam componentStyle uml2
+component "Player interface" as UI
+component "Game rules and\nsession access" as Game
+component "Model runtime" as Model
+component "Metrics collector" as Collector
+component "Operations dashboard" as Dashboard
+interface "Level play" as Play
+interface "Model inference" as Inference
+interface "Game metrics" as Metrics
+interface "Query time series" as Query
+UI ..> Play : requires
+Play -- Game
+Game ..> Inference : requires
+Inference -- Model
+Collector ..> Metrics : requires
+Metrics -- Game
+Dashboard ..> Query : requires
+Query -- Collector
+@enduml

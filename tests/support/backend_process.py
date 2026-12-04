@@ -1,4 +1,4 @@
-"""Launch the future backend as a real process, without choosing its framework."""
+"""Launch the game API on a temporary port for HTTP integration tests."""
 
 import json
 import os
@@ -21,9 +21,7 @@ def running_backend(model_url, *, password=PASSWORD, level2_password=LEVEL2_PASS
     raw = os.environ.get("ROBIN_TEST_BACKEND_COMMAND")
     if not raw:
         raise AssertionError(
-            "Backend is not implemented/configured yet. Set ROBIN_TEST_BACKEND_COMMAND "
-            "to a JSON argument array for the real backend. See tests/README.md. "
-            "Do not add a mock game backend to make these tests pass."
+            "Run scripts/test.ps1 or set ROBIN_TEST_BACKEND_COMMAND to a JSON argument array for the game API."
         )
     command = json.loads(raw)
     if not isinstance(command, list) or not command or not all(
